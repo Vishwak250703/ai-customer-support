@@ -1,0 +1,92 @@
+export interface Message {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  intent?: string
+  confidence?: number
+  requires_handoff?: boolean
+  sentiment?: string
+  suggestions?: string[]
+  sources?: string[]
+  created_at: string
+}
+
+export interface Conversation {
+  id: string
+  session_id: string
+  channel: 'web' | 'whatsapp'
+  status: 'active' | 'resolved' | 'escalated' | 'closed'
+  language: string
+  sentiment_score: number
+  dominant_intent: string
+  customer_name: string
+  customer_phone: string
+  message_count: number
+  created_at: string
+  updated_at: string
+  messages?: Message[]
+}
+
+export interface FAQ {
+  id: string
+  question: string
+  answer: string
+  category: string
+  is_active: boolean
+  hits: number
+  created_at: string
+}
+
+export interface KBDocument {
+  id: string
+  title: string
+  source_type: 'pdf' | 'text' | 'url' | 'faq'
+  chunk_count: number
+  is_indexed: boolean
+  created_at: string
+}
+
+export interface Handoff {
+  id: string
+  conversation_id: string
+  reason: string
+  status: 'pending' | 'assigned' | 'resolved'
+  assigned_to: string | null
+  notes: string
+  created_at: string
+  resolved_at: string | null
+}
+
+export interface Analytics {
+  total_conversations: number
+  active_conversations: number
+  resolved_conversations: number
+  escalated_conversations: number
+  avg_sentiment: number
+  total_messages: number
+  handoff_rate: number
+  top_intents: { intent: string; count: number }[]
+  conversations_by_day: { date: string; count: number }[]
+  channel_breakdown: Record<string, number>
+}
+
+export interface AdminUser {
+  id: string
+  email: string
+  full_name: string
+  role: 'admin' | 'agent'
+  is_active: boolean
+  created_at: string
+}
+
+export interface ChatResponse {
+  session_id: string
+  message: string
+  intent: string
+  confidence: number
+  requires_handoff: boolean
+  sentiment: string
+  language: string
+  suggestions: string[]
+  sources: string[]
+}

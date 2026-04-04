@@ -1,0 +1,305 @@
+"""
+Core AI engine — orchestrates intent detection, RAG retrieval, sentiment
+analysis, confidence checking, and response generation via Claude.
+"""
+from __future__ import annotations
+import json
+from typing import List, Optional
+from sqlalchemy.orm import Session
+import anthropic
+
+from app.config import settings
+from app.services.memory_service import MemoryService
+from app.services.rag_service import rag_service
+from app.services.intent_detector import intent_detector
+from app.services import sentiment as sentiment_svc
+from app.services.handoff_service import handoff_service
+from app.utils.business_hours import business_hours
+from app.utils.spam_detector import is_spam
+from app.utils.logger import get_logger
+
+log = get_logger(__name__)
+
+# ── System prompt ──────────────────────────────────────────────────────────────
+
+SYSTEM_TEMPLATE = """You are a helpful, professional customer support assistant for {business_name}.
+
+Your role:
+- Answer customer questions accurately using the provided knowledge base
+- Be concise, friendly, and empathetic
+- Detect the customer's language and always respond in the SAME language
+- If you don't know something, say so honestly — never guess or hallucinate
+- Only use information from the knowledge base or conversation history
+
+Knowledge Base Context:
+{kb_context}
+
+Current session info:
+- Intent detected: {intent}
+- Sentiment: {sentiment}
+- Business hours open: {is_open}
+
+Rules:
+1. If the knowledge base has no relevant answer, say: "I'm sorry, I don't have specific information about that. Let me connect you with a human agent."
+2. Set requires_handoff=true when you cannot answer confidently
+3. Return a confidence score (0.0–1.0) for your answer
+4. Suggest 1–3 follow-up questions when appropriate
+5. Cite sources from the knowledge base when used
+
+Respond ONLY with valid JSON in this exact schema:
+{{
+  "response": "<your message to the customer>",
+  "confidence": <0.0–1.0>,
+  "requires_handoff": <true|false>,
+  "language": "<ISO-639-1 code of your response>",
+  "suggestions": ["<optional follow-up 1>", "<optional follow-up 2>"],
+  "sources": ["<source names used>"]
+}}"""
+
+
+class AIEngine:
+    def __init__(self):
+        self._client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+        self._memory = MemoryService()
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    def process(
+        self,
+        db: Session,
+        message: str,
+        session_id: str,
+        channel: str = "web",
+        language: Optional[str] = None,
+        customer_name: str = "",
+        customer_phone: str = "",
+    ) -> dict:
+        """
+        Full pipeline:
+          spam → intent → history → RAG → sentiment → Claude → confidence → handoff
+        Returns a dict matching ChatResponse schema.
+        """
+
+        # 1. Ensure conversation exists
+        self._memory.get_or_create_conversation(
+            db, session_id, channel, customer_name, customer_phone
+        )
+
+        # 2. Spam guard
+        if is_spam(message, session_id):
+            log.warning("Spam detected from session %s", session_id)
+            return self._simple_response(
+                session_id,
+                "Your message was flagged as spam. If this is a mistake, please rephrase.",
+                intent="spam",
+                confidence=1.0,
+            )
+
+        # 3. Load history
+        history = self._memory.get_history(db, session_id)
+
+        # 4. Detect intent + language
+        intent_result = intent_detector.detect(message, history)
+        detected_lang = language or intent_result.get("language", "en")
+        self._memory.update_language(db, session_id, detected_lang)
+
+        # 5. Explicit human request
+        if intent_result["intent"] == "human_request":
+            log.info("Human handoff requested by %s", session_id)
+            result = handoff_service.create_handoff(
+                db, session_id, reason="user_requested", language=detected_lang,
+                is_business_hours=business_hours.is_open(),
+                next_open=business_hours.next_open_time(),
+            )
+            return {
+                "session_id": session_id,
+                "message": result["message"],
+                "intent": "human_request",
+                "confidence": 1.0,
+                "requires_handoff": True,
+                "sentiment": "neutral",
+                "language": detected_lang,
+                "suggestions": [],
+                "sources": [],
+            }
+
+        # 6. Sentiment
+        sentiment_result = sentiment_svc.analyse(message)
+        self._memory.update_sentiment(db, session_id, sentiment_result["score"])
+
+        # 7. Very negative complaint → escalate
+        if (
+            sentiment_result["score"] < -0.6
+            and intent_result["intent"] in ("complaint", "refund")
+        ):
+            log.info("Escalating due to high negative sentiment: %s", session_id)
+            result = handoff_service.create_handoff(
+                db, session_id, reason="negative_sentiment", language=detected_lang,
+                is_business_hours=business_hours.is_open(),
+                next_open=business_hours.next_open_time(),
+            )
+            return {
+                "session_id": session_id,
+                "message": result["message"],
+                "intent": intent_result["intent"],
+                "confidence": 1.0,
+                "requires_handoff": True,
+                "sentiment": sentiment_result["label"],
+                "language": detected_lang,
+                "suggestions": [],
+                "sources": [],
+            }
+
+        # 8. RAG retrieval
+        kb_results = rag_service.search(message, top_k=settings.TOP_K_RESULTS)
+        kb_context = rag_service.format_context(kb_results) if kb_results else "No specific information found in knowledge base."
+
+        # 9. Generate response
+        ai_result = self._generate(
+            message=message,
+            history=history,
+            intent=intent_result["intent"],
+            sentiment_label=sentiment_result["label"],
+            kb_context=kb_context,
+        )
+
+        confidence = ai_result.get("confidence", 0.5)
+        requires_handoff = ai_result.get("requires_handoff", False)
+
+        # 10. Low confidence → handoff
+        if confidence < settings.CONFIDENCE_THRESHOLD or requires_handoff:
+            log.info("Low confidence (%.2f) for session %s — handoff", confidence, session_id)
+            result = handoff_service.create_handoff(
+                db, session_id, reason="low_confidence", language=detected_lang,
+                is_business_hours=business_hours.is_open(),
+                next_open=business_hours.next_open_time(),
+            )
+            # Still store the exchange but with the handoff message
+            self._memory.add_exchange(
+                db, session_id, message, result["message"],
+                intent=intent_result["intent"], confidence=confidence,
+            )
+            return {
+                "session_id": session_id,
+                "message": result["message"],
+                "intent": intent_result["intent"],
+                "confidence": confidence,
+                "requires_handoff": True,
+                "sentiment": sentiment_result["label"],
+                "language": detected_lang,
+                "suggestions": [],
+                "sources": ai_result.get("sources", []),
+            }
+
+        # 11. Store exchange
+        self._memory.add_exchange(
+            db, session_id, message, ai_result["response"],
+            intent=intent_result["intent"], confidence=confidence,
+            tokens_used=ai_result.get("tokens_used", 0),
+        )
+
+        return {
+            "session_id": session_id,
+            "message": ai_result["response"],
+            "intent": intent_result["intent"],
+            "confidence": confidence,
+            "requires_handoff": False,
+            "sentiment": sentiment_result["label"],
+            "language": ai_result.get("language", detected_lang),
+            "suggestions": ai_result.get("suggestions", []),
+            "sources": ai_result.get("sources", []),
+        }
+
+    # ── Internal ──────────────────────────────────────────────────────────────
+
+    def _generate(
+        self,
+        message: str,
+        history: List[dict],
+        intent: str,
+        sentiment_label: str,
+        kb_context: str,
+    ) -> dict:
+        system_prompt = SYSTEM_TEMPLATE.format(
+            business_name=settings.BUSINESS_NAME,
+            kb_context=kb_context,
+            intent=intent,
+            sentiment=sentiment_label,
+            is_open=business_hours.is_open(),
+        )
+
+        # Build messages for Claude
+        claude_messages: List[dict] = []
+        for h in history[-settings.MAX_HISTORY_TURNS * 2:]:
+            claude_messages.append({"role": h["role"], "content": h["content"]})
+        claude_messages.append({"role": "user", "content": message})
+
+        try:
+            resp = self._client.messages.create(
+                model=settings.AI_MODEL,
+                max_tokens=600,
+                system=system_prompt,
+                messages=claude_messages,
+            )
+            raw = resp.content[0].text.strip()
+            # Strip markdown code fences if present
+            if raw.startswith("```"):
+                raw = raw.split("```")[1]
+                if raw.startswith("json"):
+                    raw = raw[4:]
+            result = json.loads(raw)
+            result["tokens_used"] = resp.usage.output_tokens
+            return result
+        except json.JSONDecodeError:
+            # If Claude didn't return valid JSON, extract text response
+            try:
+                resp_text = resp.content[0].text.strip()
+                return {
+                    "response": resp_text,
+                    "confidence": 0.6,
+                    "requires_handoff": False,
+                    "language": "en",
+                    "suggestions": [],
+                    "sources": [],
+                    "tokens_used": 0,
+                }
+            except Exception:
+                return self._error_fallback()
+        except Exception as e:
+            log.error("AI generation error: %s", e)
+            return self._error_fallback()
+
+    @staticmethod
+    def _error_fallback() -> dict:
+        return {
+            "response": (
+                "I'm having trouble processing your request right now. "
+                "Please try again in a moment, or let me connect you with a human agent."
+            ),
+            "confidence": 0.0,
+            "requires_handoff": True,
+            "language": "en",
+            "suggestions": [],
+            "sources": [],
+            "tokens_used": 0,
+        }
+
+    @staticmethod
+    def _simple_response(
+        session_id: str, message: str, intent: str = "general", confidence: float = 1.0
+    ) -> dict:
+        return {
+            "session_id": session_id,
+            "message": message,
+            "intent": intent,
+            "confidence": confidence,
+            "requires_handoff": False,
+            "sentiment": "neutral",
+            "language": "en",
+            "suggestions": [],
+            "sources": [],
+        }
+
+
+# Singleton
+ai_engine = AIEngine()

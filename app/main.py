@@ -1,0 +1,144 @@
+"""
+FastAPI application entry point.
+Serves both the API and the built React frontend.
+"""
+import os
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+
+from app.config import settings
+from app.database import init_db
+from app.api.router import api_router
+from app.utils.logger import get_logger
+
+log = get_logger(__name__)
+
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static")
+
+
+# ── Lifespan ──────────────────────────────────────────────────────────────────
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    log.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
+    # Ensure data directories exist
+    os.makedirs("./data", exist_ok=True)
+    os.makedirs("./data/vector_store", exist_ok=True)
+    # Initialize database
+    init_db()
+    # Seed admin user and sample data
+    _seed_admin()
+    _seed_sample_faqs()
+    log.info("Application ready on port 7860")
+    yield
+    log.info("Application shutdown")
+
+
+# ── App factory ───────────────────────────────────────────────────────────────
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    lifespan=lifespan,
+)
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount API routes
+app.include_router(api_router)
+
+
+# ── Health check ──────────────────────────────────────────────────────────────
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "app": settings.APP_NAME, "version": settings.APP_VERSION}
+
+
+# ── Serve React SPA ───────────────────────────────────────────────────────────
+
+if os.path.isdir(STATIC_DIR):
+    app.mount("/assets", StaticFiles(directory=os.path.join(STATIC_DIR, "assets")), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str, request: Request):
+        # Don't intercept API routes
+        if full_path.startswith("api/"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        index_path = os.path.join(STATIC_DIR, "index.html")
+        if os.path.isfile(index_path):
+            return FileResponse(index_path)
+        return JSONResponse({"detail": "Frontend not built"}, status_code=404)
+
+
+# ── Seeding helpers ───────────────────────────────────────────────────────────
+
+def _seed_admin():
+    from app.database import SessionLocal
+    from app.models.db_models import AdminUser
+    from app.api.auth import hash_password
+
+    db = SessionLocal()
+    try:
+        if not db.query(AdminUser).filter_by(email=settings.ADMIN_EMAIL).first():
+            user = AdminUser(
+                email=settings.ADMIN_EMAIL,
+                password_hash=hash_password(settings.ADMIN_PASSWORD),
+                full_name="Admin",
+                role="admin",
+            )
+            db.add(user)
+            db.commit()
+            log.info("Admin user created: %s", settings.ADMIN_EMAIL)
+    finally:
+        db.close()
+
+
+def _seed_sample_faqs():
+    """Load sample FAQs from data/sample_faqs.json on first run."""
+    import json
+    from app.database import SessionLocal
+    from app.models.db_models import KBFAQ
+    from app.services.rag_service import rag_service
+
+    db = SessionLocal()
+    try:
+        if db.query(KBFAQ).count() > 0:
+            return  # Already seeded
+
+        faq_file = os.path.join(os.path.dirname(__file__), "..", "data", "sample_faqs.json")
+        if not os.path.isfile(faq_file):
+            return
+
+        with open(faq_file) as f:
+            faqs = json.load(f)
+
+        for item in faqs:
+            faq = KBFAQ(
+                question=item["question"],
+                answer=item["answer"],
+                category=item.get("category", "general"),
+            )
+            db.add(faq)
+            db.flush()
+            rag_service.add_faq(faq.question, faq.answer, faq.id)
+
+        db.commit()
+        log.info("Seeded %d sample FAQs", len(faqs))
+    except Exception as e:
+        log.warning("FAQ seeding skipped: %s", e)
+    finally:
+        db.close()
