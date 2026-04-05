@@ -1,33 +1,30 @@
+"""
+Spam / abuse detection.
+Rate limiting is delegated to RateLimiter (Redis-backed with in-memory fallback).
+"""
 import re
-from collections import defaultdict
-from datetime import datetime, timedelta
-from app.config import settings
+from app.utils.rate_limiter import rate_limiter
+from app.utils.logger import get_logger
 
-# Simple in-memory rate-limiter (replace with Redis in production)
-_message_counts: dict = defaultdict(list)
+log = get_logger(__name__)
 
 SPAM_PATTERNS = [
-    r"(.)\1{9,}",          # 10+ repeated chars
-    r"https?://\S+\s*" * 4,  # 4+ URLs
-    r"(?i)(buy now|click here|free money|win prize)",
+    r"(.)\1{9,}",                                         # 10+ repeated chars
+    r"(?i)(buy now|click here|free money|win prize)",     # known spam phrases
 ]
 
 
 def is_spam(message: str, session_id: str) -> bool:
-    # Rate limit
-    now = datetime.utcnow()
-    window = now - timedelta(minutes=1)
-    _message_counts[session_id] = [
-        t for t in _message_counts[session_id] if t > window
-    ]
-    _message_counts[session_id].append(now)
-
-    if len(_message_counts[session_id]) > settings.RATE_LIMIT_PER_MINUTE:
+    from app.config import settings
+    # Rate-limit check (Redis or in-memory)
+    if rate_limiter.is_rate_limited(session_id, limit=settings.RATE_LIMIT_PER_MINUTE, window=60):
+        log.warning("Rate limit exceeded for session %s", session_id)
         return True
 
     # Pattern matching
     for pattern in SPAM_PATTERNS:
         if re.search(pattern, message):
+            log.warning("Spam pattern matched for session %s", session_id)
             return True
 
     return False

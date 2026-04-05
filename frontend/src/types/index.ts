@@ -90,3 +90,21 @@ export interface ChatResponse {
   suggestions: string[]
   sources: string[]
 }
+
+export interface AppSettings {
+  business_name: string
+  business_hours_start: number
+  business_hours_end: number
+  business_timezone: string
+  confidence_threshold: number
+  ai_model: string
+  fast_ai_model: string
+  whatsapp_phone_id: string
+  whatsapp_verify_token: string
+  alert_email: string
+  rate_limit_per_minute: number
+}
+
+export interface SettingsUpdate extends Partial<AppSettings> {
+  whatsapp_token?: string  // write-only
+}

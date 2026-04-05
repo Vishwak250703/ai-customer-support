@@ -1,4 +1,4 @@
-import { Analytics, Conversation, FAQ, Handoff, KBDocument } from '../types'
+import { AdminUser, Analytics, AppSettings, Conversation, FAQ, Handoff, KBDocument, SettingsUpdate } from '../types'
 
 const BASE = '/api/v1'
 
@@ -136,4 +136,32 @@ export async function uploadDocument(file: File, title?: string): Promise<KBDocu
 
 export async function deleteDocument(id: string) {
   return request(`/kb/documents/${id}`, { method: 'DELETE' })
+}
+
+// ── Users ─────────────────────────────────────────────────────────────────────
+
+export async function getUsers(): Promise<AdminUser[]> {
+  return request('/admin/users')
+}
+
+export async function createUser(data: {
+  email: string
+  password: string
+  full_name?: string
+  role?: string
+}): Promise<AdminUser> {
+  const q = new URLSearchParams({ email: data.email, password: data.password })
+  if (data.full_name) q.set('full_name', data.full_name)
+  if (data.role) q.set('role', data.role)
+  return request(`/admin/users?${q}`, { method: 'POST' })
+}
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+
+export async function getSettings(): Promise<AppSettings> {
+  return request('/settings')
+}
+
+export async function saveSettings(data: SettingsUpdate): Promise<AppSettings> {
+  return request('/settings', { method: 'PUT', body: JSON.stringify(data) })
 }

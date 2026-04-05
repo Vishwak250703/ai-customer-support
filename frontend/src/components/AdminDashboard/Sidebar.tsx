@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, MessageSquare, BookOpen, BarChart2,
-  Settings, LogOut, Bot, AlertCircle,
+  Settings, LogOut, Bot, AlertCircle, Users,
 } from 'lucide-react'
 import { useAuthStore } from '../../store/useStore'
 import { cn } from '../../utils/cn'
@@ -13,6 +13,7 @@ const navItems = [
   { to: '/admin/knowledge-base', icon: BookOpen, label: 'Knowledge Base' },
   { to: '/admin/analytics', icon: BarChart2, label: 'Analytics' },
   { to: '/admin/settings', icon: Settings, label: 'Settings' },
+  { to: '/admin/users', icon: Users, label: 'Users' },
 ]
 
 export function Sidebar() {

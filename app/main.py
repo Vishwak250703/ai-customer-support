@@ -25,14 +25,20 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sta
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
-    # Ensure data directories exist
     os.makedirs("./data", exist_ok=True)
     os.makedirs("./data/vector_store", exist_ok=True)
-    # Initialize database
+
+    # 1. Init database (create tables)
     init_db()
-    # Seed admin user and sample data
+
+    # 2. Seed default data
     _seed_admin()
     _seed_sample_faqs()
+
+    # 3. Load DB setting overrides into live settings_service
+    #    (must happen AFTER init_db so tables exist)
+    _load_settings()
+
     log.info("Application ready on port 7860")
     yield
     log.info("Application shutdown")
@@ -57,7 +63,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount API routes
 app.include_router(api_router)
 
 
@@ -75,7 +80,6 @@ if os.path.isdir(STATIC_DIR):
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str, request: Request):
-        # Don't intercept API routes
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         index_path = os.path.join(STATIC_DIR, "index.html")
@@ -84,9 +88,20 @@ if os.path.isdir(STATIC_DIR):
         return JSONResponse({"detail": "Frontend not built"}, status_code=404)
 
 
-# ── Seeding helpers ───────────────────────────────────────────────────────────
+# ── Startup helpers ───────────────────────────────────────────────────────────
 
-def _seed_admin():
+def _load_settings() -> None:
+    """Pull saved AppSetting overrides from DB into the live settings_service."""
+    from app.database import SessionLocal
+    from app.services.settings_service import settings_service
+    db = SessionLocal()
+    try:
+        settings_service.load_from_db(db)
+    finally:
+        db.close()
+
+
+def _seed_admin() -> None:
     from app.database import SessionLocal
     from app.models.db_models import AdminUser
     from app.api.auth import hash_password
@@ -107,7 +122,7 @@ def _seed_admin():
         db.close()
 
 
-def _seed_sample_faqs():
+def _seed_sample_faqs() -> None:
     """Load sample FAQs from data/sample_faqs.json on first run."""
     import json
     from app.database import SessionLocal
@@ -117,7 +132,7 @@ def _seed_sample_faqs():
     db = SessionLocal()
     try:
         if db.query(KBFAQ).count() > 0:
-            return  # Already seeded
+            return
 
         faq_file = os.path.join(os.path.dirname(__file__), "..", "data", "sample_faqs.json")
         if not os.path.isfile(faq_file):

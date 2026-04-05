@@ -1,3 +1,13 @@
+---
+title: AI Customer Support
+emoji: 🤖
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # AI Customer Support Automation
 
 > A production-ready AI support chatbot that answers FAQs, detects intent, checks order status, and escalates to human agents — deployable on WhatsApp, your website, Hugging Face Spaces, and Docker.
@@ -68,6 +78,13 @@ npm run dev    # http://localhost:3000 (proxied to :7860)
 | `WHATSAPP_TOKEN` | | Meta Cloud API token |
 | `WHATSAPP_PHONE_ID` | | WhatsApp phone number ID |
 | `WHATSAPP_VERIFY_TOKEN` | | Webhook verification token |
+| `WHATSAPP_APP_SECRET` | | Meta app secret for webhook signature verification |
+| `REDIS_URL` | | Redis URL for rate limiting (e.g. Upstash free tier) |
+| `SMTP_HOST` | | SMTP server for handoff email alerts |
+| `SMTP_PORT` | | SMTP port (default: 587) |
+| `SMTP_USER` | | SMTP username / sender address |
+| `SMTP_PASS` | | SMTP password |
+| `ALERT_EMAIL` | | Recipient email for handoff notifications |
 | `DATABASE_URL` | | SQLite (default) or PostgreSQL |
 
 ## WhatsApp Setup

@@ -1,16 +1,24 @@
 import { useEffect, useRef, useCallback } from 'react'
 import { useChatStore } from '../store/useStore'
 import { Message } from '../types'
-import { v4 as uuidv4 } from 'uuid'
 
-// Simple uuid polyfill (avoid extra dep)
 function randomId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
 export function useWebSocket(sessionId: string | null) {
   const ws = useRef<WebSocket | null>(null)
-  const { addMessage, setTyping, setHandoff, setSessionId } = useChatStore()
+  const streamingIdRef = useRef<string | null>(null)   // tracks in-flight stream ID
+
+  const {
+    addMessage,
+    setTyping,
+    setHandoff,
+    setSessionId,
+    startStreaming,
+    appendToken,
+    finalizeStream,
+  } = useChatStore()
 
   const connect = useCallback(() => {
     if (!sessionId || ws.current?.readyState === WebSocket.OPEN) return
@@ -25,46 +33,82 @@ export function useWebSocket(sessionId: string | null) {
     }
 
     socket.onmessage = (evt) => {
+      let event: { type: string; data?: any }
       try {
-        const event = JSON.parse(evt.data)
-        setTyping(false)
-
-        if (event.type === 'typing') {
-          setTyping(event.data?.typing ?? false)
-          return
-        }
-
-        if (event.type === 'connected') return
-
-        if (event.type === 'message' || event.type === 'handoff') {
-          const data = event.data
-          if (event.type === 'handoff') setHandoff(true)
-
-          const msg: Message = {
-            id: randomId(),
-            role: 'assistant',
-            content: data.message,
-            intent: data.intent,
-            confidence: data.confidence,
-            requires_handoff: data.requires_handoff,
-            sentiment: data.sentiment,
-            suggestions: data.suggestions || [],
-            sources: data.sources || [],
-            created_at: new Date().toISOString(),
-          }
-          addMessage(msg)
-        }
-
-        if (event.type === 'error') {
-          addMessage({
-            id: randomId(),
-            role: 'assistant',
-            content: event.data?.message || 'An error occurred.',
-            created_at: new Date().toISOString(),
-          })
-        }
+        event = JSON.parse(evt.data)
       } catch {
-        // ignore parse errors
+        return
+      }
+
+      const { type, data } = event
+
+      // ── Non-streaming events (early exits, errors) ─────────────────────────
+
+      if (type === 'connected') return
+
+      if (type === 'typing') {
+        setTyping(data?.typing ?? false)
+        return
+      }
+
+      if (type === 'error') {
+        setTyping(false)
+        addMessage({
+          id: randomId(),
+          role: 'assistant',
+          content: data?.message || 'An error occurred. Please try again.',
+          created_at: new Date().toISOString(),
+        })
+        return
+      }
+
+      // Regular (non-streaming) message or handoff (spam / human request / escalation)
+      if (type === 'message' || type === 'handoff') {
+        setTyping(false)
+        if (type === 'handoff') setHandoff(true)
+        const msg: Message = {
+          id: randomId(),
+          role: 'assistant',
+          content: data.message,
+          intent: data.intent,
+          confidence: data.confidence,
+          requires_handoff: data.requires_handoff,
+          sentiment: data.sentiment,
+          suggestions: data.suggestions || [],
+          sources: data.sources || [],
+          created_at: new Date().toISOString(),
+        }
+        addMessage(msg)
+        return
+      }
+
+      // ── Streaming events ───────────────────────────────────────────────────
+
+      if (type === 'stream_start') {
+        setTyping(false)
+        const id = randomId()
+        streamingIdRef.current = id
+        startStreaming(id)
+        return
+      }
+
+      if (type === 'stream_token') {
+        appendToken(data?.token ?? '')
+        return
+      }
+
+      if (type === 'stream_end') {
+        // Finalise the streaming message with metadata from the server
+        finalizeStream({
+          intent: data?.intent,
+          confidence: data?.confidence,
+          requires_handoff: data?.requires_handoff,
+          sentiment: data?.sentiment,
+          suggestions: data?.suggestions || [],
+          sources: data?.sources || [],
+        })
+        streamingIdRef.current = null
+        return
       }
     }
 
@@ -74,10 +118,10 @@ export function useWebSocket(sessionId: string | null) {
 
     socket.onclose = () => {
       ws.current = null
-      // Reconnect after 3 seconds
+      // Auto-reconnect after 3 s
       setTimeout(() => connect(), 3000)
     }
-  }, [sessionId, addMessage, setTyping, setHandoff, setSessionId])
+  }, [sessionId, addMessage, setTyping, setHandoff, setSessionId, startStreaming, appendToken, finalizeStream])
 
   const sendMessage = useCallback(
     (text: string, extra?: Record<string, string>) => {

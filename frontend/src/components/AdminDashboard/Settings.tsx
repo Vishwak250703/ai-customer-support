@@ -1,107 +1,300 @@
-import { useState } from 'react'
-import { Save, Eye, EyeOff } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Save, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { getSettings, saveSettings } from '../../api/client'
+import { AppSettings, SettingsUpdate } from '../../types'
+
+const AI_MODELS = [
+  { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (Recommended)' },
+  { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (Faster & cheaper)' },
+  { value: 'claude-opus-4-6', label: 'Claude Opus 4.6 (Most capable)' },
+]
+
+const TIMEZONES = [
+  'UTC', 'US/Eastern', 'US/Central', 'US/Mountain', 'US/Pacific',
+  'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Dubai',
+  'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney',
+]
 
 export function SettingsPage() {
-  const [showKey, setShowKey] = useState(false)
+  const [form, setForm] = useState<AppSettings | null>(null)
+  const [whatsappToken, setWhatsappToken] = useState('')
+  const [showToken, setShowToken] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault()
-    toast.success('Settings saved (restart required for some changes)')
+  // Load current settings from API
+  const loadSettings = async () => {
+    setLoading(true)
+    try {
+      const data = await getSettings()
+      setForm(data)
+    } catch {
+      toast.error('Failed to load settings')
+    } finally {
+      setLoading(false)
+    }
   }
+
+  useEffect(() => { loadSettings() }, [])
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form) return
+    setSaving(true)
+    try {
+      const payload: SettingsUpdate = { ...form }
+      // Only include whatsapp_token if the user typed something new
+      if (whatsappToken.trim()) {
+        payload.whatsapp_token = whatsappToken.trim()
+      }
+      const updated = await saveSettings(payload)
+      setForm(updated)
+      setWhatsappToken('')          // clear after save
+      toast.success('Settings saved — changes are live immediately')
+    } catch {
+      toast.error('Failed to save settings')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+    setForm((prev) => prev ? { ...prev, [key]: value } : prev)
+  }
+
+  if (loading) {
+    return (
+      <div className="max-w-2xl space-y-4">
+        {[...Array(3)].map((_, i) => (
+          <div key={i} className="card p-5 animate-pulse">
+            <div className="h-4 bg-gray-200 rounded w-1/3 mb-4" />
+            <div className="space-y-3">
+              <div className="h-9 bg-gray-100 rounded" />
+              <div className="h-9 bg-gray-100 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (!form) return null
 
   return (
     <div className="max-w-2xl">
-      <h1 className="text-xl font-bold text-gray-900 mb-6">Settings</h1>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-xl font-bold text-gray-900">Settings</h1>
+        <button
+          type="button"
+          onClick={loadSettings}
+          className="btn-secondary"
+          disabled={loading}
+        >
+          <RefreshCw className="w-4 h-4" />
+          Reload
+        </button>
+      </div>
 
       <form onSubmit={handleSave} className="space-y-6">
-        {/* Business */}
+
+        {/* ── Business ─────────────────────────────────────────────────────── */}
         <div className="card p-5">
           <h2 className="font-semibold text-gray-800 mb-4">Business</h2>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Business Name</label>
-              <input type="text" className="input-base" defaultValue="My Business" />
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Business Name
+              </label>
+              <input
+                type="text"
+                className="input-base"
+                value={form.business_name}
+                onChange={(e) => set('business_name', e.target.value)}
+                required
+              />
             </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Business Hours Start</label>
-                <input type="number" min={0} max={23} className="input-base" defaultValue={9} />
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Hours Open (24h)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  className="input-base"
+                  value={form.business_hours_start}
+                  onChange={(e) => set('business_hours_start', Number(e.target.value))}
+                />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Business Hours End</label>
-                <input type="number" min={0} max={23} className="input-base" defaultValue={17} />
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Hours Close (24h)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  className="input-base"
+                  value={form.business_hours_end}
+                  onChange={(e) => set('business_hours_end', Number(e.target.value))}
+                />
               </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
-              <input type="text" className="input-base" defaultValue="UTC" />
-            </div>
-          </div>
-        </div>
 
-        {/* AI */}
-        <div className="card p-5">
-          <h2 className="font-semibold text-gray-800 mb-4">AI Configuration</h2>
-          <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Confidence Threshold</label>
-              <div className="flex items-center gap-3">
-                <input type="range" min={0} max={1} step={0.05} defaultValue={0.7} className="flex-1" />
-                <span className="text-sm text-gray-600 w-10">70%</span>
-              </div>
-              <p className="text-xs text-gray-400 mt-1">
-                Below this threshold, the bot will escalate to a human agent.
-              </p>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">AI Model</label>
-              <select className="input-base">
-                <option value="claude-sonnet-4-6">Claude Sonnet 4.6 (Recommended)</option>
-                <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (Faster)</option>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Timezone
+              </label>
+              <select
+                className="input-base"
+                value={form.business_timezone}
+                onChange={(e) => set('business_timezone', e.target.value)}
+              >
+                {TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>{tz}</option>
+                ))}
               </select>
             </div>
           </div>
         </div>
 
-        {/* WhatsApp */}
+        {/* ── AI Configuration ──────────────────────────────────────────────── */}
         <div className="card p-5">
-          <h2 className="font-semibold text-gray-800 mb-4">WhatsApp Integration</h2>
+          <h2 className="font-semibold text-gray-800 mb-4">AI Configuration</h2>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp Token</label>
-              <div className="relative">
-                <input
-                  type={showKey ? 'text' : 'password'}
-                  className="input-base pr-10"
-                  placeholder="EAAxxxxxxxx..."
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowKey(!showKey)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
-                >
-                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                AI Model
+              </label>
+              <select
+                className="input-base"
+                value={form.ai_model}
+                onChange={(e) => set('ai_model', e.target.value)}
+              >
+                {AI_MODELS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Phone ID</label>
-              <input type="text" className="input-base" placeholder="1234567890" />
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Confidence Threshold — {Math.round(form.confidence_threshold * 100)}%
+              </label>
+              <input
+                type="range"
+                min={0.3}
+                max={0.95}
+                step={0.05}
+                className="w-full accent-brand-600"
+                value={form.confidence_threshold}
+                onChange={(e) => set('confidence_threshold', Number(e.target.value))}
+              />
+              <p className="text-xs text-gray-400 mt-1">
+                Below this score the bot will escalate to a human agent.
+              </p>
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Verify Token</label>
-              <input type="text" className="input-base" placeholder="my_verify_token" />
-            </div>
-            <div className="bg-blue-50 rounded-lg p-3 text-sm text-blue-700">
-              Webhook URL: <code className="font-mono">{window.location.origin}/api/v1/whatsapp/webhook</code>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Rate Limit (messages / minute per user)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={200}
+                className="input-base"
+                value={form.rate_limit_per_minute}
+                onChange={(e) => set('rate_limit_per_minute', Number(e.target.value))}
+              />
             </div>
           </div>
         </div>
 
-        <button type="submit" className="btn-primary">
-          <Save className="w-4 h-4" />
-          Save Settings
+        {/* ── WhatsApp ──────────────────────────────────────────────────────── */}
+        <div className="card p-5">
+          <h2 className="font-semibold text-gray-800 mb-4">WhatsApp Integration</h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Access Token <span className="text-gray-400 font-normal">(leave blank to keep existing)</span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showToken ? 'text' : 'password'}
+                  className="input-base pr-10"
+                  placeholder="EAAxxxxxxxx…"
+                  value={whatsappToken}
+                  onChange={(e) => setWhatsappToken(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowToken(!showToken)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number ID</label>
+              <input
+                type="text"
+                className="input-base"
+                placeholder="1234567890"
+                value={form.whatsapp_phone_id}
+                onChange={(e) => set('whatsapp_phone_id', e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Verify Token</label>
+              <input
+                type="text"
+                className="input-base"
+                value={form.whatsapp_verify_token}
+                onChange={(e) => set('whatsapp_verify_token', e.target.value)}
+              />
+            </div>
+
+            <div className="bg-blue-50 rounded-lg p-3 text-sm text-blue-700 break-all">
+              <span className="font-medium">Webhook URL: </span>
+              <code className="font-mono">{window.location.origin}/api/v1/whatsapp/webhook</code>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Email Alerts ──────────────────────────────────────────────────── */}
+        <div className="card p-5">
+          <h2 className="font-semibold text-gray-800 mb-4">Email Alerts</h2>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Alert Email (receives handoff notifications)
+            </label>
+            <input
+              type="email"
+              className="input-base"
+              placeholder="support@yourcompany.com"
+              value={form.alert_email}
+              onChange={(e) => set('alert_email', e.target.value)}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              SMTP settings (host, user, password) are configured via environment variables.
+            </p>
+          </div>
+        </div>
+
+        <button type="submit" className="btn-primary" disabled={saving}>
+          {saving ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
+          {saving ? 'Saving…' : 'Save Settings'}
         </button>
       </form>
     </div>

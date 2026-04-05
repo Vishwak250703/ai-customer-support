@@ -39,10 +39,14 @@ class Settings(BaseSettings):
     ADMIN_PASSWORD: str = "admin123"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 h
 
+    # ── Redis ─────────────────────────────────────────────────────────────────
+    REDIS_URL: Optional[str] = None          # redis://localhost:6379 or Upstash URL
+
     # ── WhatsApp ──────────────────────────────────────────────────────────────
     WHATSAPP_TOKEN: Optional[str] = None
     WHATSAPP_VERIFY_TOKEN: Optional[str] = None
     WHATSAPP_PHONE_ID: Optional[str] = None
+    WHATSAPP_APP_SECRET: Optional[str] = None  # Meta app secret for webhook sig verification
 
     # ── Email alerts ──────────────────────────────────────────────────────────
     SMTP_HOST: Optional[str] = None

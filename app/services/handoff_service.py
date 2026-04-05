@@ -1,8 +1,9 @@
 """
 Human handoff service — creates a Handoff record, updates conversation status,
-and (optionally) sends an email alert.
+and sends an email alert in a background thread (non-blocking).
 """
 import smtplib
+import threading
 from email.mime.text import MIMEText
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
@@ -74,7 +75,7 @@ class HandoffService:
         if not conv:
             return {"message": _fmt_handoff_msg(language), "handoff_id": None}
 
-        # Don't duplicate pending handoffs
+        # Don't create duplicate pending handoffs
         existing = next(
             (h for h in conv.handoffs if h.status == "pending"), None
         )
@@ -85,7 +86,14 @@ class HandoffService:
             db.commit()
             db.refresh(handoff)
             handoff_id = handoff.id
-            self._send_alert(conv, reason)
+            # Fire email alert in background — does NOT block the response
+            self._send_alert_async(
+                session_id=conv.session_id,
+                channel=str(conv.channel),
+                customer_name=conv.customer_name or "",
+                customer_phone=conv.customer_phone or "",
+                reason=reason,
+            )
         else:
             handoff_id = existing.id
 
@@ -114,20 +122,45 @@ class HandoffService:
         db.commit()
         return True
 
-    def _send_alert(self, conv: Conversation, reason: str) -> None:
+    # ── Email alert ───────────────────────────────────────────────────────────
+
+    def _send_alert_async(
+        self,
+        session_id: str,
+        channel: str,
+        customer_name: str,
+        customer_phone: str,
+        reason: str,
+    ) -> None:
+        """Send email alert in a daemon thread so it never blocks the response."""
+        t = threading.Thread(
+            target=self._send_alert,
+            args=(session_id, channel, customer_name, customer_phone, reason),
+            daemon=True,
+        )
+        t.start()
+
+    def _send_alert(
+        self,
+        session_id: str,
+        channel: str,
+        customer_name: str,
+        customer_phone: str,
+        reason: str,
+    ) -> None:
         if not all([settings.SMTP_HOST, settings.SMTP_USER, settings.ALERT_EMAIL]):
             return
         try:
             body = (
-                f"Handoff requested\n\n"
-                f"Session: {conv.session_id}\n"
-                f"Channel: {conv.channel}\n"
-                f"Customer: {conv.customer_name or 'Unknown'}\n"
-                f"Phone: {conv.customer_phone or 'N/A'}\n"
-                f"Reason: {reason}\n"
+                f"Human handoff requested\n\n"
+                f"Session : {session_id}\n"
+                f"Channel : {channel}\n"
+                f"Customer: {customer_name or 'Unknown'}\n"
+                f"Phone   : {customer_phone or 'N/A'}\n"
+                f"Reason  : {reason}\n"
             )
             msg = MIMEText(body)
-            msg["Subject"] = f"[Support] Handoff — {conv.session_id[:8]}"
+            msg["Subject"] = f"[Support] Handoff — {session_id[:8]}"
             msg["From"] = settings.SMTP_USER
             msg["To"] = settings.ALERT_EMAIL
 
@@ -135,6 +168,8 @@ class HandoffService:
                 server.starttls()
                 server.login(settings.SMTP_USER, settings.SMTP_PASS)
                 server.sendmail(settings.SMTP_USER, settings.ALERT_EMAIL, msg.as_string())
+
+            log.info("Handoff alert sent to %s", settings.ALERT_EMAIL)
         except Exception as e:
             log.warning("Email alert failed: %s", e)
 

@@ -59,6 +59,9 @@ class WSEventType(str, Enum):
     handoff = "handoff"
     error = "error"
     connected = "connected"
+    stream_start = "stream_start"
+    stream_token = "stream_token"
+    stream_end = "stream_end"
 
 
 class WSMessage(BaseModel):
@@ -178,3 +181,34 @@ class HandoffOut(BaseModel):
 class HandoffResolve(BaseModel):
     notes: str = ""
     assigned_to: Optional[str] = None
+
+
+# ─── Settings ─────────────────────────────────────────────────────────────────
+
+class SettingsOut(BaseModel):
+    business_name: str
+    business_hours_start: int
+    business_hours_end: int
+    business_timezone: str
+    confidence_threshold: float
+    ai_model: str
+    fast_ai_model: str
+    whatsapp_phone_id: str
+    whatsapp_verify_token: str
+    alert_email: str
+    rate_limit_per_minute: int
+
+
+class SettingsUpdate(BaseModel):
+    business_name: Optional[str] = None
+    business_hours_start: Optional[int] = None
+    business_hours_end: Optional[int] = None
+    business_timezone: Optional[str] = None
+    confidence_threshold: Optional[float] = None
+    ai_model: Optional[str] = None
+    fast_ai_model: Optional[str] = None
+    whatsapp_token: Optional[str] = None      # write-only, not returned in SettingsOut
+    whatsapp_phone_id: Optional[str] = None
+    whatsapp_verify_token: Optional[str] = None
+    alert_email: Optional[str] = None
+    rate_limit_per_minute: Optional[int] = None
