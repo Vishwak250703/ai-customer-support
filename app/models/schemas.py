@@ -172,6 +172,9 @@ class HandoffOut(BaseModel):
     status: str
     assigned_to: Optional[str]
     notes: str
+    external_ticket_id: Optional[str] = None
+    external_ticket_url: Optional[str] = None
+    helpdesk_provider: Optional[str] = None
     created_at: datetime
     resolved_at: Optional[datetime]
 
@@ -197,6 +200,11 @@ class SettingsOut(BaseModel):
     whatsapp_verify_token: str
     alert_email: str
     rate_limit_per_minute: int
+    # Helpdesk
+    helpdesk_provider: str
+    zendesk_subdomain: str
+    zendesk_email: str
+    freshdesk_domain: str
 
 
 class SettingsUpdate(BaseModel):
@@ -212,3 +220,47 @@ class SettingsUpdate(BaseModel):
     whatsapp_verify_token: Optional[str] = None
     alert_email: Optional[str] = None
     rate_limit_per_minute: Optional[int] = None
+    # Helpdesk (tokens are write-only)
+    helpdesk_provider: Optional[str] = None
+    zendesk_subdomain: Optional[str] = None
+    zendesk_email: Optional[str] = None
+    zendesk_api_token: Optional[str] = None   # write-only
+    freshdesk_domain: Optional[str] = None
+    freshdesk_api_key: Optional[str] = None   # write-only
+
+
+# ─── GDPR ─────────────────────────────────────────────────────────────────────
+
+class AuditLogOut(BaseModel):
+    id: str
+    admin_id: Optional[str]
+    action: str
+    resource_type: Optional[str]
+    resource_id: Optional[str]
+    detail: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DataDeletionRequestOut(BaseModel):
+    id: str
+    customer_identifier: str
+    identifier_type: str
+    requested_by: Optional[str]
+    status: str
+    conversations_anonymized: int
+    created_at: datetime
+    completed_at: Optional[datetime]
+
+    model_config = {"from_attributes": True}
+
+
+class GDPRDeleteRequest(BaseModel):
+    identifier: str
+    identifier_type: str = "phone"   # phone | session_id | email
+
+
+class GDPRExportRequest(BaseModel):
+    identifier: str
+    identifier_type: str = "phone"

@@ -15,6 +15,18 @@ from app.database import init_db
 from app.api.router import api_router
 from app.utils.logger import get_logger
 
+# ── Sentry (optional) ─────────────────────────────────────────────────────────
+if settings.SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.fastapi import FastApiIntegration
+    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        integrations=[FastApiIntegration(), SqlalchemyIntegration()],
+        traces_sample_rate=0.2,
+        environment="production" if not settings.DEBUG else "development",
+    )
+
 log = get_logger(__name__)
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static")
@@ -34,6 +46,7 @@ async def lifespan(app: FastAPI):
     # 2. Seed default data
     _seed_admin()
     _seed_sample_faqs()
+    _seed_demo_orders()
 
     # 3. Load DB setting overrides into live settings_service
     #    (must happen AFTER init_db so tables exist)
@@ -118,6 +131,16 @@ def _seed_admin() -> None:
             db.add(user)
             db.commit()
             log.info("Admin user created: %s", settings.ADMIN_EMAIL)
+    finally:
+        db.close()
+
+
+def _seed_demo_orders() -> None:
+    from app.database import SessionLocal
+    from app.services.order_service import order_service
+    db = SessionLocal()
+    try:
+        order_service.seed_demo_orders(db)
     finally:
         db.close()
 

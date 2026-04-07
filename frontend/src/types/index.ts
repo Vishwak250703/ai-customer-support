@@ -53,6 +53,9 @@ export interface Handoff {
   status: 'pending' | 'assigned' | 'resolved'
   assigned_to: string | null
   notes: string
+  external_ticket_id: string | null
+  external_ticket_url: string | null
+  helpdesk_provider: string | null
   created_at: string
   resolved_at: string | null
 }
@@ -103,8 +106,36 @@ export interface AppSettings {
   whatsapp_verify_token: string
   alert_email: string
   rate_limit_per_minute: number
+  // Helpdesk
+  helpdesk_provider: string
+  zendesk_subdomain: string
+  zendesk_email: string
+  freshdesk_domain: string
 }
 
 export interface SettingsUpdate extends Partial<AppSettings> {
-  whatsapp_token?: string  // write-only
+  whatsapp_token?: string         // write-only
+  zendesk_api_token?: string      // write-only
+  freshdesk_api_key?: string      // write-only
+}
+
+export interface AuditLog {
+  id: string
+  admin_id: string | null
+  action: string
+  resource_type: string | null
+  resource_id: string | null
+  detail: string
+  created_at: string
+}
+
+export interface DataDeletionRequest {
+  id: string
+  customer_identifier: string
+  identifier_type: string
+  requested_by: string | null
+  status: string
+  conversations_anonymized: number
+  created_at: string
+  completed_at: string | null
 }

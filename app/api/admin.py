@@ -1,9 +1,12 @@
 """
 Admin endpoints — conversations, analytics, handoffs, settings.
 """
+import csv
+import io
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+from sqlalchemy import func, desc, or_
 from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 
@@ -29,6 +32,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 def list_conversations(
     status: Optional[str] = None,
     channel: Optional[str] = None,
+    search: Optional[str] = None,
     limit: int = Query(50, le=200),
     offset: int = 0,
     db: Session = Depends(get_db),
@@ -39,6 +43,16 @@ def list_conversations(
         q = q.filter(Conversation.status == status)
     if channel:
         q = q.filter(Conversation.channel == channel)
+    if search:
+        term = f"%{search}%"
+        q = q.filter(
+            or_(
+                Conversation.customer_name.ilike(term),
+                Conversation.customer_phone.ilike(term),
+                Conversation.session_id.ilike(term),
+                Conversation.dominant_intent.ilike(term),
+            )
+        )
     convs = q.order_by(desc(Conversation.updated_at)).offset(offset).limit(limit).all()
 
     result = []
@@ -47,6 +61,48 @@ def list_conversations(
         d.message_count = db.query(func.count(Message.id)).filter_by(conversation_id=c.id).scalar()
         result.append(d)
     return result
+
+
+@router.get("/conversations/export/csv")
+def export_conversations_csv(
+    status: Optional[str] = None,
+    channel: Optional[str] = None,
+    days: int = Query(30, le=365),
+    db: Session = Depends(get_db),
+    _=Depends(get_current_user),
+):
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    q = db.query(Conversation).filter(Conversation.created_at >= since)
+    if status:
+        q = q.filter(Conversation.status == status)
+    if channel:
+        q = q.filter(Conversation.channel == channel)
+    convs = q.order_by(desc(Conversation.created_at)).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "session_id", "channel", "status", "language",
+        "customer_name", "customer_phone", "dominant_intent",
+        "sentiment_score", "message_count", "created_at", "updated_at",
+    ])
+    for c in convs:
+        msg_count = db.query(func.count(Message.id)).filter_by(conversation_id=c.id).scalar()
+        writer.writerow([
+            c.session_id, c.channel, c.status, c.language,
+            c.customer_name, c.customer_phone, c.dominant_intent,
+            round(c.sentiment_score, 3), msg_count,
+            c.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            c.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
+        ])
+
+    output.seek(0)
+    filename = f"conversations_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 @router.get("/conversations/{conv_id}", response_model=ConversationDetailOut)

@@ -9,6 +9,7 @@ import { KnowledgeBaseEditor } from '../components/AdminDashboard/KnowledgeBaseE
 import { SettingsPage } from '../components/AdminDashboard/Settings'
 import { HandoffsPage } from '../components/AdminDashboard/HandoffsPage'
 import { UsersPage } from '../components/AdminDashboard/UsersPage'
+import { GDPRPage } from '../components/AdminDashboard/GDPRPage'
 import { useAuthStore } from '../store/useStore'
 
 export function AdminPage() {
@@ -35,6 +36,7 @@ export function AdminPage() {
             <Route path="knowledge-base" element={<KnowledgeBaseEditor />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="users" element={<UsersPage />} />
+            <Route path="gdpr" element={<GDPRPage />} />
             <Route path="*" element={<Navigate to="/admin" />} />
           </Routes>
         </div>

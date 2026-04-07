@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageSquare, Filter, RefreshCw } from 'lucide-react'
+import { MessageSquare, RefreshCw, Search, Download } from 'lucide-react'
 import { format } from 'date-fns'
-import { getConversations } from '../../api/client'
+import { getConversations, exportConversationsCSV } from '../../api/client'
 import { Conversation } from '../../types'
 import { cn } from '../../utils/cn'
 import toast from 'react-hot-toast'
@@ -25,13 +25,16 @@ export function ConversationList() {
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
   const [channelFilter, setChannelFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [searchInput, setSearchInput] = useState('')
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getConversations({
         status: statusFilter || undefined,
         channel: channelFilter || undefined,
+        search: search || undefined,
         limit: 100,
       })
       setConvs(data)
@@ -40,15 +43,53 @@ export function ConversationList() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [statusFilter, channelFilter, search])
 
-  useEffect(() => { load() }, [statusFilter, channelFilter])
+  useEffect(() => { load() }, [load])
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    setSearch(searchInput)
+  }
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Conversations</h1>
-        <div className="flex items-center gap-3">
+      <div className="mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <h1 className="text-xl font-bold text-gray-900">Conversations</h1>
+          <div className="flex items-center gap-2">
+            <button onClick={load} className="btn-secondary" disabled={loading}>
+              <RefreshCw className="w-4 h-4" />
+              Refresh
+            </button>
+            <button
+              onClick={() => exportConversationsCSV({ status: statusFilter || undefined })}
+              className="btn-secondary"
+            >
+              <Download className="w-4 h-4" />
+              Export CSV
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <form onSubmit={handleSearch} className="flex-1 flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search by name, phone, session ID…"
+                className="input-base pl-9 w-full"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="btn-primary">Search</button>
+            {search && (
+              <button type="button" className="btn-secondary" onClick={() => { setSearch(''); setSearchInput('') }}>
+                Clear
+              </button>
+            )}
+          </form>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -63,16 +104,12 @@ export function ConversationList() {
           <select
             value={channelFilter}
             onChange={(e) => setChannelFilter(e.target.value)}
-            className="input-base w-36"
+            className="input-base w-32"
           >
             <option value="">All channels</option>
             <option value="web">Web</option>
             <option value="whatsapp">WhatsApp</option>
           </select>
-          <button onClick={load} className="btn-secondary">
-            <RefreshCw className="w-4 h-4" />
-            Refresh
-          </button>
         </div>
       </div>
 

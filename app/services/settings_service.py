@@ -49,6 +49,11 @@ class SettingsService:
             "whatsapp_verify_token": self._overrides.get("whatsapp_verify_token", cfg.WHATSAPP_VERIFY_TOKEN or ""),
             "alert_email": self._overrides.get("alert_email", cfg.ALERT_EMAIL or ""),
             "rate_limit_per_minute": int(self._overrides.get("rate_limit_per_minute", cfg.RATE_LIMIT_PER_MINUTE)),
+            # Helpdesk (tokens are write-only — never returned)
+            "helpdesk_provider": self._overrides.get("helpdesk_provider", cfg.HELPDESK_PROVIDER or ""),
+            "zendesk_subdomain": self._overrides.get("zendesk_subdomain", cfg.ZENDESK_SUBDOMAIN or ""),
+            "zendesk_email": self._overrides.get("zendesk_email", cfg.ZENDESK_EMAIL or ""),
+            "freshdesk_domain": self._overrides.get("freshdesk_domain", cfg.FRESHDESK_DOMAIN or ""),
         }
 
     # ── Write ─────────────────────────────────────────────────────────────────
@@ -91,6 +96,20 @@ class SettingsService:
             elif key == "whatsapp_phone_id":
                 from app.services.whatsapp_service import whatsapp_service
                 whatsapp_service.phone_id = value
+
+            elif key in ("helpdesk_provider", "zendesk_subdomain", "zendesk_email",
+                         "zendesk_api_token", "freshdesk_domain", "freshdesk_api_key"):
+                # Sync to app config so helpdesk_service picks them up immediately
+                from app.config import settings as cfg
+                attr_map = {
+                    "helpdesk_provider": "HELPDESK_PROVIDER",
+                    "zendesk_subdomain": "ZENDESK_SUBDOMAIN",
+                    "zendesk_email": "ZENDESK_EMAIL",
+                    "zendesk_api_token": "ZENDESK_API_TOKEN",
+                    "freshdesk_domain": "FRESHDESK_DOMAIN",
+                    "freshdesk_api_key": "FRESHDESK_API_KEY",
+                }
+                setattr(cfg, attr_map[key], value)
 
         except Exception as e:
             log.warning("Failed to sync runtime for key '%s': %s", key, e)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Save, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { Save, Eye, EyeOff, RefreshCw, Lock, Plug, CheckCircle, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { getSettings, saveSettings } from '../../api/client'
+import { getSettings, saveSettings, changePassword, testHelpdeskConnection } from '../../api/client'
 import { AppSettings, SettingsUpdate } from '../../types'
 
 const AI_MODELS = [
@@ -22,6 +22,13 @@ export function SettingsPage() {
   const [showToken, setShowToken] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving] = useState(false)
+  // Helpdesk
+  const [zdApiToken, setZdApiToken] = useState('')
+  const [fdApiKey, setFdApiKey] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; user?: string; error?: string } | null>(null)
 
   // Load current settings from API
   const loadSettings = async () => {
@@ -44,13 +51,15 @@ export function SettingsPage() {
     setSaving(true)
     try {
       const payload: SettingsUpdate = { ...form }
-      // Only include whatsapp_token if the user typed something new
-      if (whatsappToken.trim()) {
-        payload.whatsapp_token = whatsappToken.trim()
-      }
+      if (whatsappToken.trim()) payload.whatsapp_token = whatsappToken.trim()
+      if (zdApiToken.trim()) payload.zendesk_api_token = zdApiToken.trim()
+      if (fdApiKey.trim()) payload.freshdesk_api_key = fdApiKey.trim()
       const updated = await saveSettings(payload)
       setForm(updated)
-      setWhatsappToken('')          // clear after save
+      setWhatsappToken('')
+      setZdApiToken('')
+      setFdApiKey('')
+      setTestResult(null)
       toast.success('Settings saved — changes are live immediately')
     } catch {
       toast.error('Failed to save settings')
@@ -61,6 +70,41 @@ export function SettingsPage() {
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     setForm((prev) => prev ? { ...prev, [key]: value } : prev)
+  }
+
+  const handleTestConnection = async () => {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const res = await testHelpdeskConnection()
+      setTestResult(res)
+    } catch {
+      setTestResult({ ok: false, error: 'Request failed' })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pwForm.next !== pwForm.confirm) {
+      toast.error('New passwords do not match')
+      return
+    }
+    if (pwForm.next.length < 8) {
+      toast.error('Password must be at least 8 characters')
+      return
+    }
+    setPwSaving(true)
+    try {
+      await changePassword(pwForm.current, pwForm.next)
+      toast.success('Password changed successfully')
+      setPwForm({ current: '', next: '', confirm: '' })
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to change password')
+    } finally {
+      setPwSaving(false)
+    }
   }
 
   if (loading) {
@@ -288,6 +332,119 @@ export function SettingsPage() {
           </div>
         </div>
 
+        {/* ── Helpdesk Integration ──────────────────────────────────────────── */}
+        <div className="card p-5">
+          <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+            <Plug className="w-4 h-4" /> Helpdesk Integration
+          </h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Provider</label>
+              <select
+                className="input-base"
+                value={form.helpdesk_provider}
+                onChange={(e) => set('helpdesk_provider', e.target.value)}
+              >
+                <option value="">None</option>
+                <option value="zendesk">Zendesk</option>
+                <option value="freshdesk">Freshdesk</option>
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                When set, every human handoff will auto-create a ticket in your helpdesk.
+              </p>
+            </div>
+
+            {form.helpdesk_provider === 'zendesk' && (
+              <>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Subdomain</label>
+                    <input
+                      type="text"
+                      className="input-base"
+                      placeholder="mycompany"
+                      value={form.zendesk_subdomain}
+                      onChange={(e) => set('zendesk_subdomain', e.target.value)}
+                    />
+                    <p className="text-xs text-gray-400 mt-1">mycompany.zendesk.com</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Agent Email</label>
+                    <input
+                      type="email"
+                      className="input-base"
+                      placeholder="agent@company.com"
+                      value={form.zendesk_email}
+                      onChange={(e) => set('zendesk_email', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    API Token <span className="text-gray-400 font-normal">(leave blank to keep existing)</span>
+                  </label>
+                  <input
+                    type="password"
+                    className="input-base"
+                    placeholder="API token from Admin → Apps & Integrations"
+                    value={zdApiToken}
+                    onChange={(e) => setZdApiToken(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {form.helpdesk_provider === 'freshdesk' && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Domain</label>
+                  <input
+                    type="text"
+                    className="input-base"
+                    placeholder="mycompany"
+                    value={form.freshdesk_domain}
+                    onChange={(e) => set('freshdesk_domain', e.target.value)}
+                  />
+                  <p className="text-xs text-gray-400 mt-1">mycompany.freshdesk.com</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    API Key <span className="text-gray-400 font-normal">(leave blank to keep existing)</span>
+                  </label>
+                  <input
+                    type="password"
+                    className="input-base"
+                    placeholder="API key from Profile Settings"
+                    value={fdApiKey}
+                    onChange={(e) => setFdApiKey(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {form.helpdesk_provider && (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleTestConnection}
+                  className="btn-secondary"
+                  disabled={testing}
+                >
+                  {testing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plug className="w-4 h-4" />}
+                  {testing ? 'Testing…' : 'Test Connection'}
+                </button>
+                {testResult && (
+                  <span className={`flex items-center gap-1.5 text-sm font-medium ${testResult.ok ? 'text-green-600' : 'text-red-600'}`}>
+                    {testResult.ok
+                      ? <><CheckCircle className="w-4 h-4" /> Connected as {testResult.user}</>
+                      : <><XCircle className="w-4 h-4" /> {testResult.error}</>}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
@@ -296,6 +453,50 @@ export function SettingsPage() {
           )}
           {saving ? 'Saving…' : 'Save Settings'}
         </button>
+      </form>
+
+      {/* ── Change Password ───────────────────────────────────────────────── */}
+      <form onSubmit={handlePasswordChange} className="card p-5 mt-6">
+        <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <Lock className="w-4 h-4" /> Change Password
+        </h2>
+        <div className="space-y-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
+            <input
+              type="password"
+              className="input-base"
+              required
+              value={pwForm.current}
+              onChange={(e) => setPwForm((f) => ({ ...f, current: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+            <input
+              type="password"
+              className="input-base"
+              required
+              minLength={8}
+              value={pwForm.next}
+              onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
+            <input
+              type="password"
+              className="input-base"
+              required
+              value={pwForm.confirm}
+              onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))}
+            />
+          </div>
+          <button type="submit" className="btn-primary" disabled={pwSaving}>
+            {pwSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+            {pwSaving ? 'Changing…' : 'Change Password'}
+          </button>
+        </div>
       </form>
     </div>
   )

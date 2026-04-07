@@ -109,6 +109,10 @@ class Handoff(Base):
     status = Column(SAEnum(HandoffStatus), default=HandoffStatus.pending)
     assigned_to = Column(String, nullable=True)
     notes = Column(Text, default="")
+    # External helpdesk ticket
+    external_ticket_id = Column(String, nullable=True)
+    external_ticket_url = Column(String, nullable=True)
+    helpdesk_provider = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -145,4 +149,49 @@ class AppSetting(Base):
 
     key = Column(String, primary_key=True)
     value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    admin_id = Column(String, nullable=True)        # admin user email
+    action = Column(String, nullable=False)          # e.g. "gdpr.export", "handoff.resolve"
+    resource_type = Column(String, nullable=True)    # "conversation", "handoff", etc.
+    resource_id = Column(String, nullable=True)
+    detail = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class DataDeletionRequest(Base):
+    __tablename__ = "data_deletion_requests"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    customer_identifier = Column(String, nullable=False)   # phone or session_id
+    identifier_type = Column(String, default="phone")      # phone | session_id | email
+    requested_by = Column(String, nullable=True)            # admin email
+    status = Column(String, default="pending")              # pending | completed
+    conversations_anonymized = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=_now)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    order_number = Column(String, unique=True, nullable=False, index=True)
+    customer_email = Column(String, nullable=False, index=True)
+    customer_phone = Column(String, default="")
+    customer_name = Column(String, default="")
+    status = Column(String, default="processing")   # processing|shipped|delivered|cancelled|refunded
+    items = Column(JSON, default=list)              # [{"name": str, "qty": int, "price": float}]
+    total_amount = Column(Float, default=0.0)
+    currency = Column(String, default="USD")
+    tracking_number = Column(String, default="")
+    carrier = Column(String, default="")
+    estimated_delivery = Column(String, default="")
+    notes = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=_now)
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now)

@@ -26,6 +26,35 @@ from app.utils.logger import get_logger
 log = get_logger(__name__)
 
 
+# ── Claude tool definition — order lookup ──────────────────────────────────────
+
+ORDER_TOOL = {
+    "name": "get_order_status",
+    "description": (
+        "Look up the status of a customer order. "
+        "Use this when the customer asks about their order, shipment, tracking, or delivery. "
+        "Try order_number first; fall back to email or phone if no order number is given."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "order_number": {
+                "type": "string",
+                "description": "Order number (e.g. ORD-1001). Use if the customer provides it.",
+            },
+            "customer_email": {
+                "type": "string",
+                "description": "Customer email. Use if order number is not available.",
+            },
+            "customer_phone": {
+                "type": "string",
+                "description": "Customer phone number. Use if neither order_number nor email is available.",
+            },
+        },
+    },
+}
+
+
 # ── System prompts ─────────────────────────────────────────────────────────────
 
 # REST endpoint prompt — returns structured JSON
@@ -368,7 +397,8 @@ class AIEngine:
         confidence = self._compute_stream_confidence(pre["kb_results"])
         threshold = self._confidence_threshold()
 
-        if confidence < threshold:
+        # Skip low-confidence handoff for order intents — tool will resolve it
+        if confidence < threshold and pre["intent"] not in ("order_status",):
             # Not enough knowledge — handoff immediately, no streaming
             def _early_handoff():
                 from app.database import SessionLocal
@@ -396,10 +426,43 @@ class AIEngine:
                    "sources": []}
             return
 
+        # ── Order tool — non-streaming pre-call ───────────────────────────────
+        # If intent is order-related, resolve order data BEFORE streaming
+        # so we can inject it as KB context (streaming API doesn't support tools)
+        extra_context = ""
+        if pre["intent"] in ("order_status", "general"):
+            def _order_tool_probe():
+                probe_msgs = []
+                for h in pre["history"][-(4):]:
+                    probe_msgs.append({"role": h["role"], "content": h["content"]})
+                probe_msgs.append({"role": "user", "content": message})
+                try:
+                    probe = self._client.messages.create(
+                        model=self._ai_model(),
+                        max_tokens=100,
+                        system="You are a tool router. If the user is asking about an order, call get_order_status. Otherwise do nothing.",
+                        messages=probe_msgs,
+                        tools=[ORDER_TOOL],
+                    )
+                    if probe.stop_reason == "tool_use":
+                        tool_block = next(b for b in probe.content if b.type == "tool_use")
+                        return self._run_order_tool(tool_block.input)
+                except Exception:
+                    pass
+                return ""
+
+            extra_context = await loop.run_in_executor(None, _order_tool_probe)
+            if extra_context:
+                log.info("Order tool resolved for stream: %s", extra_context[:80])
+
         # ── Build streaming prompt ─────────────────────────────────────────────
+        kb_ctx = pre["kb_context"]
+        if extra_context:
+            kb_ctx = f"ORDER LOOKUP RESULT:\n{extra_context}\n\n{kb_ctx}"
+
         system_prompt = STREAM_SYSTEM_TEMPLATE.format(
             business_name=self._business_name(),
-            kb_context=pre["kb_context"],
+            kb_context=kb_ctx,
             intent=pre["intent"],
             sentiment=pre["sentiment"]["label"],
             is_open=business_hours.is_open(),
@@ -415,6 +478,10 @@ class AIEngine:
         full_text = ""
         tokens_used = 0
         stream_ok = True
+
+        # Boost confidence if order data was found so we don't handoff
+        if extra_context:
+            confidence = max(confidence, 0.90)
 
         try:
             async with self._async_client.messages.stream(
@@ -471,6 +538,58 @@ class AIEngine:
             ],
         }
 
+    # ── Internal: tool execution ───────────────────────────────────────────────
+
+    @staticmethod
+    def _run_order_tool(tool_input: dict) -> str:
+        """Execute the get_order_status tool and return a plain-text result."""
+        from app.database import SessionLocal
+        from app.services.order_service import order_service
+
+        db = SessionLocal()
+        try:
+            result = None
+            if tool_input.get("order_number"):
+                result = order_service.get_by_order_number(db, tool_input["order_number"])
+                if result:
+                    items_str = ", ".join(
+                        f"{i['qty']}x {i['name']} (${i['price']:.2f})"
+                        for i in result.get("items", [])
+                    )
+                    return (
+                        f"Order {result['order_number']}:\n"
+                        f"  Status: {result['status'].upper()}\n"
+                        f"  Items: {items_str or 'N/A'}\n"
+                        f"  Total: {result['currency']} {result['total_amount']:.2f}\n"
+                        f"  Carrier: {result['carrier']}\n"
+                        f"  Tracking: {result['tracking_number']}\n"
+                        f"  Est. Delivery: {result['estimated_delivery']}\n"
+                        f"  Placed on: {result['placed_on']}"
+                    )
+                return f"No order found with number '{tool_input['order_number']}'."
+
+            if tool_input.get("customer_email"):
+                orders = order_service.get_by_email(db, tool_input["customer_email"])
+                if orders:
+                    lines = [f"Found {len(orders)} order(s) for {tool_input['customer_email']}:"]
+                    for o in orders[:3]:
+                        lines.append(f"  • {o['order_number']} — {o['status'].upper()} (Est. {o['estimated_delivery']})")
+                    return "\n".join(lines)
+                return f"No orders found for email '{tool_input['customer_email']}'."
+
+            if tool_input.get("customer_phone"):
+                orders = order_service.get_by_phone(db, tool_input["customer_phone"])
+                if orders:
+                    lines = [f"Found {len(orders)} order(s):"]
+                    for o in orders[:3]:
+                        lines.append(f"  • {o['order_number']} — {o['status'].upper()}")
+                    return "\n".join(lines)
+                return "No orders found for that phone number."
+
+            return "Please provide an order number, email, or phone number to look up."
+        finally:
+            db.close()
+
     # ── Internal: sync generation (REST) ──────────────────────────────────────
 
     def _generate(
@@ -494,12 +613,50 @@ class AIEngine:
         claude_messages.append({"role": "user", "content": message})
 
         try:
-            resp = self._client.messages.create(
+            # Include order tool when intent suggests order lookup
+            tools = [ORDER_TOOL] if intent in ("order_status", "general") else []
+            create_kwargs = dict(
                 model=self._ai_model(),
                 max_tokens=600,
                 system=system_prompt,
                 messages=claude_messages,
             )
+            if tools:
+                create_kwargs["tools"] = tools
+
+            resp = self._client.messages.create(**create_kwargs)
+
+            # Handle tool use — Claude wants to call get_order_status
+            if resp.stop_reason == "tool_use":
+                tool_use_block = next(b for b in resp.content if b.type == "tool_use")
+                tool_result = self._run_order_tool(tool_use_block.input)
+                log.info("Order tool called: %s → %s", tool_use_block.input, tool_result[:80])
+
+                # Send tool result back to Claude for final response
+                follow_up = list(claude_messages) + [
+                    {"role": "assistant", "content": resp.content},
+                    {"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": tool_use_block.id, "content": tool_result}
+                    ]},
+                ]
+                resp2 = self._client.messages.create(
+                    model=self._ai_model(),
+                    max_tokens=600,
+                    system=system_prompt,
+                    messages=follow_up,
+                )
+                # Final response after tool use is plain text — wrap in JSON schema
+                final_text = resp2.content[0].text.strip()
+                return {
+                    "response": final_text,
+                    "confidence": 0.95,
+                    "requires_handoff": False,
+                    "language": "en",
+                    "suggestions": [],
+                    "sources": ["Order System"],
+                    "tokens_used": (resp.usage.output_tokens + resp2.usage.output_tokens),
+                }
+
             raw = resp.content[0].text.strip()
             if raw.startswith("```"):
                 raw = raw.split("```")[1]

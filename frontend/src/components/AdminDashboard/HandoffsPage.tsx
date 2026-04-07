@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle, ArrowRight, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle, ArrowRight, RefreshCw, ExternalLink } from 'lucide-react'
 import { format } from 'date-fns'
 import { getHandoffs, resolveHandoff } from '../../api/client'
 import { Handoff } from '../../types'
@@ -98,6 +98,17 @@ export function HandoffsPage() {
                       {h.assigned_to && ` • Assigned to ${h.assigned_to}`}
                     </p>
                     {h.notes && <p className="text-sm text-gray-600 mt-1">{h.notes}</p>}
+                    {h.external_ticket_url && (
+                      <a
+                        href={h.external_ticket_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline mt-1"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        {h.helpdesk_provider === 'zendesk' ? 'Zendesk' : 'Freshdesk'} #{h.external_ticket_id}
+                      </a>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">

@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, MessageSquare, BookOpen, BarChart2,
-  Settings, LogOut, Bot, AlertCircle, Users,
+  Settings, LogOut, Bot, AlertCircle, Users, Shield,
 } from 'lucide-react'
 import { useAuthStore } from '../../store/useStore'
 import { cn } from '../../utils/cn'
@@ -14,6 +14,7 @@ const navItems = [
   { to: '/admin/analytics', icon: BarChart2, label: 'Analytics' },
   { to: '/admin/settings', icon: Settings, label: 'Settings' },
   { to: '/admin/users', icon: Users, label: 'Users' },
+  { to: '/admin/gdpr', icon: Shield, label: 'GDPR' },
 ]
 
 export function Sidebar() {

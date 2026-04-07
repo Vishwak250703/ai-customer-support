@@ -1,4 +1,4 @@
-import { AdminUser, Analytics, AppSettings, Conversation, FAQ, Handoff, KBDocument, SettingsUpdate } from '../types'
+import { AdminUser, Analytics, AppSettings, AuditLog, Conversation, DataDeletionRequest, FAQ, Handoff, KBDocument, SettingsUpdate } from '../types'
 
 const BASE = '/api/v1'
 
@@ -48,6 +48,11 @@ export async function getMe() {
   return request<{ email: string; role: string; full_name: string }>('/auth/me')
 }
 
+export async function changePassword(current_password: string, new_password: string) {
+  const q = new URLSearchParams({ current_password, new_password })
+  return request(`/auth/change-password?${q}`, { method: 'POST' })
+}
+
 // ── Chat ──────────────────────────────────────────────────────────────────────
 
 export async function sendMessage(payload: {
@@ -64,15 +69,35 @@ export async function sendMessage(payload: {
 export async function getConversations(params?: {
   status?: string
   channel?: string
+  search?: string
   limit?: number
   offset?: number
 }): Promise<Conversation[]> {
   const q = new URLSearchParams()
   if (params?.status) q.set('status', params.status)
   if (params?.channel) q.set('channel', params.channel)
+  if (params?.search) q.set('search', params.search)
   if (params?.limit) q.set('limit', String(params.limit))
   if (params?.offset) q.set('offset', String(params.offset))
   return request(`/admin/conversations?${q}`)
+}
+
+export function exportConversationsCSV(params?: { status?: string; days?: number }) {
+  const q = new URLSearchParams()
+  if (params?.status) q.set('status', params.status)
+  if (params?.days) q.set('days', String(params.days))
+  const token = localStorage.getItem('admin_token')
+  const url = `/api/v1/admin/conversations/export/csv?${q}`
+  // Use anchor download — fetch with auth header then blob
+  fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    .then((res) => res.blob())
+    .then((blob) => {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `conversations_${new Date().toISOString().slice(0, 10)}.csv`
+      a.click()
+      URL.revokeObjectURL(a.href)
+    })
 }
 
 export async function getConversation(id: string): Promise<Conversation> {
@@ -164,4 +189,55 @@ export async function getSettings(): Promise<AppSettings> {
 
 export async function saveSettings(data: SettingsUpdate): Promise<AppSettings> {
   return request('/settings', { method: 'PUT', body: JSON.stringify(data) })
+}
+
+// ── Integrations ───────────────────────────────────────────────────────────────
+
+export async function testHelpdeskConnection(): Promise<{ ok: boolean; provider: string | null; user?: string; error?: string }> {
+  return request('/integrations/helpdesk/test')
+}
+
+export async function getHelpdeskStatus(): Promise<{ provider: string; zendesk_configured: boolean; freshdesk_configured: boolean }> {
+  return request('/integrations/helpdesk/status')
+}
+
+// ── GDPR ──────────────────────────────────────────────────────────────────────
+
+export async function gdprExport(identifier: string, identifier_type: string): Promise<void> {
+  const token = getToken()
+  const res = await fetch(`${BASE}/gdpr/export`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ identifier, identifier_type }),
+  })
+  if (!res.ok) throw new Error('Export failed')
+  const blob = await res.blob()
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `gdpr_export_${identifier_type}_${identifier.slice(0, 20)}.json`
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+export async function gdprDelete(identifier: string, identifier_type: string): Promise<{
+  status: string
+  conversations_anonymized: number
+  messages_anonymized: number
+  orders_anonymized: number
+}> {
+  return request('/gdpr/delete', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, identifier_type }),
+  })
+}
+
+export async function getAuditLog(limit = 100): Promise<AuditLog[]> {
+  return request(`/gdpr/audit-log?limit=${limit}`)
+}
+
+export async function getDeletionRequests(): Promise<DataDeletionRequest[]> {
+  return request('/gdpr/deletion-requests')
 }

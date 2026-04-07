@@ -65,6 +65,20 @@ class Settings(BaseSettings):
     LANGFUSE_PUBLIC_KEY: Optional[str] = None
     LANGFUSE_SECRET_KEY: Optional[str] = None
 
+    # ── Sentry error tracking (optional) ─────────────────────────────────────
+    SENTRY_DSN: Optional[str] = None
+
+    # ── Helpdesk integration (optional) ──────────────────────────────────────
+    HELPDESK_PROVIDER: Optional[str] = None        # zendesk | freshdesk
+    ZENDESK_SUBDOMAIN: Optional[str] = None        # e.g. "mycompany" → mycompany.zendesk.com
+    ZENDESK_EMAIL: Optional[str] = None
+    ZENDESK_API_TOKEN: Optional[str] = None
+    FRESHDESK_DOMAIN: Optional[str] = None         # e.g. "mycompany" → mycompany.freshdesk.com
+    FRESHDESK_API_KEY: Optional[str] = None
+
+    # ── GDPR ──────────────────────────────────────────────────────────────────
+    DATA_RETENTION_DAYS: int = 365
+
     model_config = {"env_file": ".env", "case_sensitive": True, "extra": "ignore"}
 
 

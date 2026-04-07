@@ -94,6 +94,16 @@ class HandoffService:
                 customer_phone=conv.customer_phone or "",
                 reason=reason,
             )
+            # Create external helpdesk ticket in background (if configured)
+            from app.services.helpdesk_service import helpdesk_service
+            helpdesk_service.create_ticket_async(
+                handoff_id=handoff_id,
+                session_id=conv.session_id,
+                customer_name=conv.customer_name or "",
+                customer_phone=conv.customer_phone or "",
+                reason=reason,
+                channel=str(conv.channel),
+            )
         else:
             handoff_id = existing.id
 
