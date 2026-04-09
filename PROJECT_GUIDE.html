@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Customer Support — Complete Project Guide</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #1a1a2e;
+    background: #fff;
+  }
+
+  /* COVER PAGE */
+  .cover {
+    height: 100vh;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: white;
+    padding: 40px;
+    page-break-after: always;
+  }
+  .cover .badge {
+    background: rgba(99,179,237,0.2);
+    border: 1px solid rgba(99,179,237,0.5);
+    color: #63b3ed;
+    padding: 6px 18px;
+    border-radius: 20px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 30px;
+  }
+  .cover h1 { font-size: 42px; font-weight: 800; margin-bottom: 16px; line-height: 1.2; }
+  .cover h1 span { color: #63b3ed; }
+  .cover .subtitle { font-size: 18px; color: #a0aec0; margin-bottom: 50px; max-width: 600px; }
+  .cover .meta { color: #718096; font-size: 13px; }
+  .cover .divider { width: 80px; height: 3px; background: #63b3ed; margin: 30px auto; }
+  .cover .toc-preview {
+    display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+    max-width: 700px; margin-top: 20px;
+  }
+  .cover .toc-item {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: #e2e8f0;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  /* LAYOUT */
+  .container { max-width: 900px; margin: 0 auto; padding: 60px 40px; }
+
+  /* CHAPTER HEADERS */
+  .chapter {
+    page-break-before: always;
+    margin-bottom: 50px;
+  }
+  .chapter-header {
+    background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+    color: white;
+    padding: 30px 40px;
+    margin: -60px -40px 40px -40px;
+  }
+  .chapter-number {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #63b3ed;
+    margin-bottom: 6px;
+  }
+  .chapter-title { font-size: 28px; font-weight: 700; }
+
+  /* SECTION HEADERS */
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f3460;
+    margin: 32px 0 14px 0;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1a1a2e;
+    margin: 22px 0 10px 0;
+  }
+  h4 { font-size: 14px; font-weight: 600; color: #2d3748; margin: 14px 0 6px 0; }
+
+  p { margin-bottom: 12px; color: #2d3748; }
+
+  /* INFO BOXES */
+  .info-box {
+    background: #ebf8ff;
+    border-left: 4px solid #3182ce;
+    padding: 16px 20px;
+    margin: 16px 0;
+    border-radius: 0 8px 8px 0;
+  }
+  .info-box.success {
+    background: #f0fff4;
+    border-left-color: #38a169;
+  }
+  .info-box.warning {
+    background: #fffbeb;
+    border-left-color: #d69e2e;
+  }
+  .info-box.danger {
+    background: #fff5f5;
+    border-left-color: #e53e3e;
+  }
+  .info-box strong { display: block; margin-bottom: 6px; }
+
+  /* CODE BLOCKS */
+  .code-block {
+    background: #1a1a2e;
+    color: #e2e8f0;
+    padding: 18px 20px;
+    border-radius: 8px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    margin: 12px 0;
+    overflow-x: auto;
+    line-height: 1.6;
+    white-space: pre;
+  }
+  .code-inline {
+    background: #edf2f7;
+    color: #c53030;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 12px;
+  }
+
+  /* CARDS */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 16px;
+    margin: 16px 0;
+  }
+  .card {
+    background: #f7fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .card .card-icon { font-size: 24px; margin-bottom: 10px; }
+  .card h4 { color: #0f3460; margin-bottom: 8px; }
+  .card p { font-size: 13px; color: #4a5568; margin: 0; }
+
+  /* FLOW DIAGRAM */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    margin: 16px 0;
+  }
+  .flow-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    position: relative;
+  }
+  .flow-step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 18px;
+    top: 40px;
+    bottom: -10px;
+    width: 2px;
+    background: #bee3f8;
+  }
+  .flow-num {
+    width: 36px; height: 36px;
+    background: #0f3460;
+    color: white;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+    z-index: 1;
+  }
+  .flow-content { padding-bottom: 20px; }
+  .flow-content h4 { margin: 6px 0 4px 0; }
+  .flow-content p { font-size: 13px; color: #4a5568; margin: 0; }
+
+  /* FILE TREE */
+  .file-tree {
+    background: #1a1a2e;
+    color: #e2e8f0;
+    padding: 20px 24px;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    margin: 16px 0;
+  }
+  .file-tree .folder { color: #63b3ed; font-weight: 600; }
+  .file-tree .file { color: #9ae6b4; }
+  .file-tree .comment { color: #718096; }
+
+  /* TABLE */
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  th {
+    background: #0f3460;
+    color: white;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+  }
+  td { padding: 9px 14px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7fafc; }
+  tr:last-child td { border-bottom: none; }
+
+  /* LISTS */
+  ul, ol { margin: 10px 0 10px 24px; }
+  li { margin-bottom: 6px; color: #2d3748; }
+
+  /* HIGHLIGHT */
+  .highlight { background: #fef3c7; padding: 2px 4px; border-radius: 3px; }
+
+  /* BADGE */
+  .badge {
+    display: inline-block;
+    background: #0f3460;
+    color: white;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-right: 6px;
+  }
+  .badge.green { background: #276749; }
+  .badge.blue { background: #2b6cb0; }
+  .badge.orange { background: #c05621; }
+  .badge.red { background: #9b2c2c; }
+
+  /* PRINT */
+  @media print {
+    .chapter { page-break-before: always; }
+    .cover { page-break-after: always; }
+    .no-break { page-break-inside: avoid; }
+    body { font-size: 12px; }
+  }
+
+  /* TABLE OF CONTENTS */
+  .toc { margin: 30px 0; }
+  .toc-entry {
+    display: flex;
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+  .toc-entry .toc-num { color: #63b3ed; font-weight: 700; width: 30px; }
+  .toc-entry .toc-title { flex: 1; color: #2d3748; }
+  .toc-entry .toc-dots {
+    flex: 1;
+    border-bottom: 1px dotted #cbd5e0;
+    margin: 0 10px;
+    min-width: 40px;
+  }
+  .toc-entry .toc-pg { color: #718096; font-size: 12px; }
+
+  .section-intro {
+    font-size: 15px;
+    color: #4a5568;
+    background: #f7fafc;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ COVER ═══════════════════════════════ -->
+<div class="cover">
+  <div class="badge">Complete Project Guide</div>
+  <h1>AI Customer Support<br><span>Automation System</span></h1>
+  <div class="divider"></div>
+  <p class="subtitle">A beginner-friendly walkthrough of every file, service, model, API, and concept in this full-stack AI-powered support platform.</p>
+  <div class="toc-preview">
+    <div class="toc-item">📁 Project Structure</div>
+    <div class="toc-item">🤖 AI Models</div>
+    <div class="toc-item">🔌 APIs</div>
+    <div class="toc-item">⚙️ Backend</div>
+    <div class="toc-item">🎨 Frontend</div>
+    <div class="toc-item">⚡ Automation</div>
+    <div class="toc-item">🌐 Real-Time</div>
+    <div class="toc-item">🤝 Clients</div>
+    <div class="toc-item">📱 WhatsApp &amp; Email</div>
+    <div class="toc-item">📈 Promotion</div>
+  </div>
+  <div class="divider"></div>
+  <p class="meta">Built with FastAPI · React · Claude AI · FAISS · Docker · HuggingFace Spaces</p>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 1 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 1</div>
+    <div class="chapter-title">Project Structure — Folders &amp; Files Explained</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">Think of this project like a restaurant. The <strong>backend</strong> is the kitchen (cooks the food = processes AI responses), the <strong>frontend</strong> is the dining room (what customers see), and the <strong>database</strong> is the storage room (keeps everything saved).</p>
+
+    <h2>The Complete File Tree</h2>
+
+    <div class="file-tree">
+<span class="folder">ai-customer-support/</span>
+│
+<span class="folder">├── app/</span>                              <span class="comment"># Backend — Python/FastAPI (the "kitchen")</span>
+│   ├── <span class="file">main.py</span>                        <span class="comment"># Entry point — starts the entire app</span>
+│   ├── <span class="file">config.py</span>                      <span class="comment"># All settings (API keys, passwords, etc.)</span>
+│   ├── <span class="file">database.py</span>                    <span class="comment"># Database connection setup</span>
+│   │
+<span class="folder">│   ├── api/</span>                           <span class="comment"># HTTP endpoints (URLs the world can call)</span>
+│   │   ├── <span class="file">router.py</span>                  <span class="comment"># Master list of all routes</span>
+│   │   ├── <span class="file">auth.py</span>                    <span class="comment"># Login/logout for admin</span>
+│   │   ├── <span class="file">chat.py</span>                    <span class="comment"># Main chat endpoint (REST + WebSocket)</span>
+│   │   ├── <span class="file">admin.py</span>                   <span class="comment"># Admin dashboard data endpoints</span>
+│   │   ├── <span class="file">whatsapp.py</span>                <span class="comment"># WhatsApp webhook receiver</span>
+│   │   ├── <span class="file">knowledge_base.py</span>          <span class="comment"># FAQ management endpoints</span>
+│   │   ├── <span class="file">orders_api.py</span>              <span class="comment"># Order lookup endpoints</span>
+│   │   ├── <span class="file">settings_api.py</span>            <span class="comment"># Live settings management</span>
+│   │   ├── <span class="file">gdpr.py</span>                    <span class="comment"># GDPR data export/delete endpoints</span>
+│   │   └── <span class="file">integrations.py</span>            <span class="comment"># Zendesk/Freshdesk test endpoint</span>
+│   │
+<span class="folder">│   ├── models/</span>                        <span class="comment"># Data structures</span>
+│   │   ├── <span class="file">db_models.py</span>               <span class="comment"># Database table definitions</span>
+│   │   └── <span class="file">schemas.py</span>                 <span class="comment"># Request/response shape definitions</span>
+│   │
+<span class="folder">│   ├── services/</span>                      <span class="comment"># Business logic ("how things actually work")</span>
+│   │   ├── <span class="file">ai_engine.py</span>               <span class="comment"># THE BRAIN — full AI pipeline</span>
+│   │   ├── <span class="file">rag_service.py</span>             <span class="comment"># Knowledge base search (FAISS vectors)</span>
+│   │   ├── <span class="file">intent_detector.py</span>         <span class="comment"># Understands what customer is asking</span>
+│   │   ├── <span class="file">sentiment.py</span>               <span class="comment"># Detects emotion (angry/happy/sad)</span>
+│   │   ├── <span class="file">memory_service.py</span>          <span class="comment"># Remembers conversation history</span>
+│   │   ├── <span class="file">handoff_service.py</span>         <span class="comment"># Escalate to human agent</span>
+│   │   ├── <span class="file">helpdesk_service.py</span>        <span class="comment"># Create tickets in Zendesk/Freshdesk</span>
+│   │   ├── <span class="file">gdpr_service.py</span>            <span class="comment"># Handle data deletion requests</span>
+│   │   ├── <span class="file">email_service.py</span>           <span class="comment"># Send email alerts</span>
+│   │   ├── <span class="file">order_service.py</span>           <span class="comment"># Look up order information</span>
+│   │   ├── <span class="file">settings_service.py</span>        <span class="comment"># Live admin settings</span>
+│   │   └── <span class="file">whatsapp_service.py</span>        <span class="comment"># Send WhatsApp messages</span>
+│   │
+<span class="folder">│   └── utils/</span>                         <span class="comment"># Small helper tools</span>
+│       ├── <span class="file">spam_detector.py</span>           <span class="comment"># Block spam messages</span>
+│       ├── <span class="file">business_hours.py</span>          <span class="comment"># Is the business open right now?</span>
+│       ├── <span class="file">logger.py</span>                  <span class="comment"># App logging</span>
+│       └── <span class="file">helpers.py</span>                 <span class="comment"># Generate session IDs, etc.</span>
+│
+<span class="folder">├── frontend/</span>                          <span class="comment"># Frontend — React/TypeScript (the "dining room")</span>
+│   └── <span class="folder">src/</span>
+│       ├── <span class="folder">pages/</span>                     <span class="comment"># Full pages (Chat page, Admin page)</span>
+│       ├── <span class="folder">components/</span>                <span class="comment"># Reusable UI pieces</span>
+│       │   ├── <span class="folder">ChatWidget/</span>            <span class="comment"># Customer-facing chat bubble</span>
+│       │   └── <span class="folder">AdminDashboard/</span>        <span class="comment"># All admin panel screens</span>
+│       ├── <span class="folder">store/</span>                     <span class="comment"># Global state (Zustand)</span>
+│       ├── <span class="folder">api/</span>                       <span class="comment"># API call functions</span>
+│       └── <span class="folder">hooks/</span>                     <span class="comment"># WebSocket hook</span>
+│
+<span class="folder">├── data/</span>                              <span class="comment"># Persistent data</span>
+│   ├── <span class="file">support.db</span>                     <span class="comment"># SQLite database (all conversations, FAQs)</span>
+│   ├── <span class="folder">vector_store/</span>                  <span class="comment"># FAISS vector embeddings for search</span>
+│   └── <span class="file">sample_faqs.json</span>               <span class="comment"># Default FAQ content on first run</span>
+│
+├── <span class="file">Dockerfile</span>                         <span class="comment"># Container build recipe</span>
+├── <span class="file">docker-compose.yml</span>                 <span class="comment"># Run app + Redis together</span>
+├── <span class="file">requirements.txt</span>                   <span class="comment"># Python packages needed</span>
+└── <span class="file">.env.example</span>                       <span class="comment"># Template for secrets/config</span>
+    </div>
+
+    <h2>What Each Key File Actually Does</h2>
+
+    <table>
+      <tr><th>File</th><th>Plain English Explanation</th></tr>
+      <tr><td><span class="code-inline">app/main.py</span></td><td>The "front door" of the app. When you start the server, this file runs first. It creates the database tables, adds default admin login, loads FAQs, and starts listening for requests.</td></tr>
+      <tr><td><span class="code-inline">app/config.py</span></td><td>A single place where ALL settings live — your Anthropic API key, admin email, business name, WhatsApp tokens, etc. It reads them from the <code>.env</code> file.</td></tr>
+      <tr><td><span class="code-inline">app/database.py</span></td><td>Sets up the connection to the SQLite database (the file <code>data/support.db</code>). Think of it as opening a connection to a filing cabinet.</td></tr>
+      <tr><td><span class="code-inline">app/services/ai_engine.py</span></td><td>The brain of the entire system. Takes a customer message and runs it through 11 steps to produce the right response. This is where Claude AI is called.</td></tr>
+      <tr><td><span class="code-inline">app/services/rag_service.py</span></td><td>Searches your FAQ/knowledge base using AI-powered similarity search. Like a super-smart Google search over your own documents.</td></tr>
+      <tr><td><span class="code-inline">app/api/chat.py</span></td><td>The URL endpoint customers call when they send a message. Handles both regular HTTP requests and real-time WebSocket connections.</td></tr>
+      <tr><td><span class="code-inline">app/api/whatsapp.py</span></td><td>Receives messages from WhatsApp (via Meta's webhook), processes them through the AI, and sends replies back to WhatsApp.</td></tr>
+      <tr><td><span class="code-inline">frontend/src/api/client.ts</span></td><td>All the JavaScript functions that call the backend. Like a "phone book" of all backend API calls the UI can make.</td></tr>
+      <tr><td><span class="code-inline">frontend/src/store/useStore.ts</span></td><td>The memory of the frontend. Stores things like "is the user logged in?", "what messages are in the chat?" across all components.</td></tr>
+    </table>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 2 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 2</div>
+    <div class="chapter-title">AI Models — How They Are Used</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">This project uses multiple AI models, each doing a very specific job. Think of them as different specialists working together — one understands language, one searches documents, one detects emotions.</p>
+
+    <h2>Model 1: Claude (by Anthropic) — The Main Responder</h2>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🧠</div>
+        <h4>claude-sonnet-4-6</h4>
+        <p>The primary model. Used for generating customer support responses. Smart, fast, and handles complex questions.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">⚡</div>
+        <h4>claude-haiku-4-5</h4>
+        <p>The fast model. Used when speed matters more than depth (quick intent detection probes).</p>
+      </div>
+    </div>
+
+    <h3>How Claude Is Called</h3>
+    <p>The project uses the <strong>Anthropic Python SDK</strong> (<span class="code-inline">import anthropic</span>). Here's what happens every time a customer sends a message:</p>
+
+    <div class="code-block">
+# File: app/services/ai_engine.py
+
+# 1. Create the Claude client (once at startup)
+self._client = anthropic.Anthropic(api_key="sk-ant-...")
+
+# 2. When a customer message arrives, call Claude with:
+response = self._client.messages.create(
+    model="claude-sonnet-4-6",      # Which AI brain to use
+    max_tokens=600,                  # Maximum response length
+    system=system_prompt,            # Instructions for Claude
+    messages=[                       # Conversation history
+        {"role": "user", "content": "Where is my order?"},
+    ],
+    tools=[ORDER_TOOL],              # Let Claude look up orders
+)
+
+# 3. Claude returns: text response + confidence + handoff decision</div>
+
+    <h3>Claude's Special Power: Tool Use (Function Calling)</h3>
+    <p>Claude can decide to "call a function" instead of just answering. When a customer asks about an order, Claude calls the <span class="code-inline">get_order_status</span> tool, which looks up the database and gives Claude the real order data, and then Claude responds with accurate information.</p>
+
+    <div class="info-box success">
+      <strong>Real Example Flow:</strong>
+      Customer: "Where is my order ORD-1001?" →
+      Claude detects "order_status" intent →
+      Claude calls get_order_status(order_number="ORD-1001") →
+      Database returns: "Status: SHIPPED, Carrier: FedEx, ETA: Jan 15" →
+      Claude writes a friendly response using that real data.
+    </div>
+
+    <h2>Model 2: BAAI/bge-small-en-v1.5 — The Search Model</h2>
+    <p>This is an <strong>embedding model</strong> (from HuggingFace, run locally via fastembed). It converts text into numbers (vectors) so that similar texts get similar numbers.</p>
+
+    <div class="info-box">
+      <strong>Why do we need this?</strong>
+      When a customer asks "How do I get a refund?", the FAQ might say "Return Policy and Refund Procedures". These don't share the same words, but the embedding model understands they mean the same thing. It can find the best FAQ match even when wording is different.
+    </div>
+
+    <h3>How the Embedding Model Is Used</h3>
+    <div class="code-block">
+# File: app/services/rag_service.py
+
+# When an FAQ is added to the knowledge base:
+embedding = TextEmbedding("BAAI/bge-small-en-v1.5")
+vector = list(embedding.embed(["How do I return an item?"]))[0]
+# vector = [0.23, -0.51, 0.88, ...]  ← 384 numbers representing meaning
+
+# When customer sends a message, we do the same:
+query_vector = list(embedding.embed([customer_message]))[0]
+
+# Then find the most similar FAQ using FAISS:
+distances, indices = faiss_index.search(query_vector, top_k=3)
+# Returns: top 3 most relevant FAQs</div>
+
+    <h2>Model 3: Intent Detector — Rule-Based + AI Hybrid</h2>
+    <p>This is <strong>not a separate AI model</strong> — it's a smart keyword + pattern matching system built in Python. It classifies the customer's message into categories:</p>
+
+    <table>
+      <tr><th>Intent</th><th>Example Message</th><th>What Happens</th></tr>
+      <tr><td><span class="badge">order_status</span></td><td>"Where is my package?"</td><td>Claude uses order lookup tool</td></tr>
+      <tr><td><span class="badge blue">human_request</span></td><td>"I want to talk to a person"</td><td>Immediately triggers handoff</td></tr>
+      <tr><td><span class="badge orange">complaint</span></td><td>"This is unacceptable!"</td><td>Sentiment checked — may escalate</td></tr>
+      <tr><td><span class="badge">refund</span></td><td>"I want my money back"</td><td>Claude checks refund policy FAQ</td></tr>
+      <tr><td><span class="badge green">general</span></td><td>"What are your hours?"</td><td>Claude searches FAQ and answers</td></tr>
+      <tr><td><span class="badge red">spam</span></td><td>Random nonsense/ads</td><td>Blocked immediately, no AI called</td></tr>
+    </table>
+
+    <h2>Model 4: Sentiment Analyser — Emotion Detector</h2>
+    <p>A rule-based analyser (in <span class="code-inline">app/services/sentiment.py</span>) that gives every message a score from <strong>-1.0 (very angry)</strong> to <strong>+1.0 (very happy)</strong>.</p>
+
+    <div class="info-box warning">
+      <strong>Auto-Escalation Rule:</strong> If a customer's sentiment score drops below -0.6 AND they are complaining or asking for a refund, the system automatically transfers them to a human agent — WITHOUT waiting for Claude to respond. Angry customers get human help immediately.
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 3 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 3</div>
+    <div class="chapter-title">APIs — What URLs Exist &amp; How They Work</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">An API (Application Programming Interface) is like a menu in a restaurant. The menu lists what you can order (available requests). You tell the waiter what you want (send an HTTP request), and the kitchen prepares it (server processes it) and delivers your food (returns a response).</p>
+
+    <h2>How APIs Work — Simple Analogy</h2>
+    <div class="info-box">
+      <strong>HTTP Request = Calling a phone number</strong><br>
+      • <strong>GET</strong> = "Tell me information" (no changes made)<br>
+      • <strong>POST</strong> = "Do something / save something"<br>
+      • <strong>PUT/PATCH</strong> = "Update something"<br>
+      • <strong>DELETE</strong> = "Remove something"<br>
+      • The URL path tells the server WHAT you want (e.g. <span class="code-inline">/api/chat/message</span>)
+    </div>
+
+    <h2>All API Endpoints in This Project</h2>
+
+    <h3>Chat APIs (what customers use)</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/chat/message</span></td><td>Send a text message, get AI reply (basic HTTP)</td></tr>
+      <tr><td><span class="badge blue">WS</span></td><td><span class="code-inline">/api/chat/ws/{session_id}</span></td><td>Open real-time WebSocket — AI streams words as it types</td></tr>
+    </table>
+
+    <h3>Authentication APIs</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/auth/login</span></td><td>Admin logs in, receives a JWT token</td></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/auth/logout</span></td><td>Admin logs out</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/auth/me</span></td><td>Get current logged-in admin info</td></tr>
+    </table>
+
+    <h3>Admin APIs (admin panel uses these)</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/admin/conversations</span></td><td>List all customer conversations</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/admin/conversations/{id}</span></td><td>Get messages in one conversation</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/admin/stats</span></td><td>Dashboard numbers (total chats, handoff rate, etc.)</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/admin/handoffs</span></td><td>List all escalated conversations</td></tr>
+    </table>
+
+    <h3>Knowledge Base APIs</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/kb/faqs</span></td><td>List all FAQs</td></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/kb/faqs</span></td><td>Add a new FAQ</td></tr>
+      <tr><td><span class="badge orange">PUT</span></td><td><span class="code-inline">/api/kb/faqs/{id}</span></td><td>Edit an FAQ</td></tr>
+      <tr><td><span class="badge red">DELETE</span></td><td><span class="code-inline">/api/kb/faqs/{id}</span></td><td>Remove an FAQ</td></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/kb/upload</span></td><td>Upload PDF/Word doc as knowledge source</td></tr>
+    </table>
+
+    <h3>WhatsApp API</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/whatsapp/webhook</span></td><td>Meta verifies your webhook (one-time setup)</td></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/whatsapp/webhook</span></td><td>Receives incoming WhatsApp messages from Meta</td></tr>
+    </table>
+
+    <h3>GDPR &amp; Helpdesk APIs</h3>
+    <table>
+      <tr><th>Method</th><th>URL</th><th>What It Does</th></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/gdpr/export</span></td><td>Export all data for a customer (download JSON)</td></tr>
+      <tr><td><span class="badge green">POST</span></td><td><span class="code-inline">/api/gdpr/delete</span></td><td>Anonymise/delete a customer's personal data</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/gdpr/audit-log</span></td><td>See history of all GDPR actions</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><span class="code-inline">/api/integrations/helpdesk/test</span></td><td>Test Zendesk/Freshdesk connection</td></tr>
+    </table>
+
+    <h2>How an API Call Actually Works — Step by Step</h2>
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-num">1</div>
+        <div class="flow-content">
+          <h4>Customer types a message</h4>
+          <p>Frontend JavaScript sends: POST /api/chat/message with body: {"message": "Where is my order?"}</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">2</div>
+        <div class="flow-content">
+          <h4>FastAPI receives the request</h4>
+          <p>The router.py matches the URL to the correct function in chat.py</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">3</div>
+        <div class="flow-content">
+          <h4>AI Engine processes it</h4>
+          <p>ai_engine.process() runs the full 11-step pipeline</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">4</div>
+        <div class="flow-content">
+          <h4>Response is returned</h4>
+          <p>Server sends back JSON: {"message": "Your order ORD-1001 is shipped, arriving Jan 15", "confidence": 0.95}</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">5</div>
+        <div class="flow-content">
+          <h4>Frontend displays the reply</h4>
+          <p>React updates the chat bubble with the AI's response in real-time</p>
+        </div>
+      </div>
+    </div>
+
+    <h2>JWT Authentication — How Admin Login Works</h2>
+    <p>JWT (JSON Web Token) is like a temporary pass card. When admin logs in with email + password, the server creates an encrypted token. Every subsequent admin API request must include this token in the header. The server checks the token to confirm identity without storing sessions.</p>
+    <div class="code-block">
+// Frontend sends:
+POST /api/auth/login
+Body: { "email": "admin@example.com", "password": "changeme123" }
+
+// Server responds:
+{ "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer" }
+
+// Every admin request after that includes:
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 4 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 4</div>
+    <div class="chapter-title">Backend &amp; Frontend — How They Are Built &amp; Connected</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">The backend is the server (invisible, runs Python), the frontend is the website (visible, runs in the browser). They communicate through APIs — like a phone call between two people in different buildings.</p>
+
+    <h2>The Backend — FastAPI (Python)</h2>
+
+    <h3>What FastAPI Is</h3>
+    <p>FastAPI is a modern Python web framework. It makes it very easy to create API endpoints (URLs). When you write:</p>
+    <div class="code-block">
+@router.post("/chat/message")
+def send_message(body: ChatMessage, db: Session = Depends(get_db)):
+    result = ai_engine.process(...)
+    return ChatResponse(**result)</div>
+    <p>FastAPI automatically: validates the request body, connects to the database, runs your function, and formats the response as JSON. It does all the boring HTTP stuff for you.</p>
+
+    <h3>Database — SQLite + SQLAlchemy</h3>
+    <p>SQLite is a database stored in a single file (<span class="code-inline">data/support.db</span>). SQLAlchemy is the Python library that lets you write Python classes instead of raw SQL.</p>
+
+    <h4>Key Database Tables</h4>
+    <table>
+      <tr><th>Table</th><th>Stores</th><th>Key Columns</th></tr>
+      <tr><td>conversations</td><td>Each chat session</td><td>session_id, channel, customer_name, language</td></tr>
+      <tr><td>messages</td><td>Every message sent/received</td><td>conversation_id, role (user/assistant), content, intent</td></tr>
+      <tr><td>handoffs</td><td>Escalations to human agents</td><td>reason, status, ticket_id, ticket_url</td></tr>
+      <tr><td>kb_faqs</td><td>Knowledge base Q&amp;As</td><td>question, answer, category</td></tr>
+      <tr><td>orders</td><td>Customer order data</td><td>order_number, status, tracking_number</td></tr>
+      <tr><td>admin_users</td><td>Admin accounts</td><td>email, password_hash, role</td></tr>
+      <tr><td>audit_logs</td><td>GDPR action history</td><td>action, identifier, performed_by</td></tr>
+    </table>
+
+    <h3>How Data Flows Through the Backend</h3>
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-num">1</div>
+        <div class="flow-content">
+          <h4>Request arrives at main.py</h4>
+          <p>FastAPI receives HTTP request, middleware runs (CORS check, GZip compression)</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">2</div>
+        <div class="flow-content">
+          <h4>Router matches URL to function</h4>
+          <p>router.py directs /api/chat/message → chat.py's send_message() function</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">3</div>
+        <div class="flow-content">
+          <h4>Pydantic validates input</h4>
+          <p>ChatMessage schema checks the request body is valid. If "message" field is missing, it auto-returns a 422 error.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">4</div>
+        <div class="flow-content">
+          <h4>Service layer does the work</h4>
+          <p>ai_engine.process() calls rag_service, intent_detector, anthropic SDK, handoff_service as needed</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">5</div>
+        <div class="flow-content">
+          <h4>Database is updated</h4>
+          <p>memory_service saves the conversation message to SQLite via SQLAlchemy</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">6</div>
+        <div class="flow-content">
+          <h4>Response is returned</h4>
+          <p>ChatResponse schema formats the dict into clean JSON, sent back to frontend</p>
+        </div>
+      </div>
+    </div>
+
+    <h2>The Frontend — React + TypeScript</h2>
+
+    <h3>What React Is</h3>
+    <p>React is a JavaScript library for building user interfaces. Instead of manually updating HTML, you describe what the UI should look like, and React handles updating only the parts that changed.</p>
+
+    <h3>Key Frontend Files</h3>
+    <table>
+      <tr><th>File/Folder</th><th>Purpose</th></tr>
+      <tr><td><span class="code-inline">src/App.tsx</span></td><td>Root component. Sets up routes: / → chat page, /admin → admin dashboard</td></tr>
+      <tr><td><span class="code-inline">src/store/useStore.ts</span></td><td>Zustand store — global state (auth token, chat messages, settings)</td></tr>
+      <tr><td><span class="code-inline">src/api/client.ts</span></td><td>All API call functions (apiLogin, sendMessage, getConversations, etc.)</td></tr>
+      <tr><td><span class="code-inline">src/hooks/useWebSocket.ts</span></td><td>Manages the WebSocket connection for real-time streaming</td></tr>
+      <tr><td><span class="code-inline">src/components/ChatWidget/</span></td><td>Customer chat bubble — the visible chat interface</td></tr>
+      <tr><td><span class="code-inline">src/components/AdminDashboard/</span></td><td>All admin panel screens (conversations, analytics, settings, etc.)</td></tr>
+    </table>
+
+    <h3>How Backend and Frontend Are Connected</h3>
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🔗</div>
+        <h4>Same Server</h4>
+        <p>FastAPI serves both the API (<span class="code-inline">/api/*</span>) AND the built React files (<span class="code-inline">/</span>). No separate servers needed in production.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📡</div>
+        <h4>HTTP + WebSocket</h4>
+        <p>Frontend calls backend APIs using <span class="code-inline">fetch()</span> for data, and WebSocket for streaming chat.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🔑</div>
+        <h4>JWT Token</h4>
+        <p>After admin login, frontend stores the token in memory and sends it with every API request in the Authorization header.</p>
+      </div>
+    </div>
+
+    <div class="info-box success">
+      <strong>Build Process:</strong>
+      During Docker build, the React code (TypeScript) is compiled into plain HTML/CSS/JS files by Vite (a build tool). These files go into the <span class="code-inline">/static/</span> folder. FastAPI then serves these static files — that's why you see the React UI when you visit the app URL.
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 5 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 5</div>
+    <div class="chapter-title">The Automation — Full AI Pipeline Explained</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">This is the core of the entire project. When a customer sends any message, it goes through an 11-step automated pipeline before a response is sent back. Every step is automatic — no human involvement needed.</p>
+
+    <h2>The Complete 11-Step Pipeline</h2>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-num">1</div>
+        <div class="flow-content">
+          <h4>Conversation Created</h4>
+          <p>A unique session ID is generated for this customer. The system creates or retrieves their conversation record from the database. Think of it as "opening a new customer file".</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">2</div>
+        <div class="flow-content">
+          <h4>Spam Guard</h4>
+          <p>The message is checked for spam patterns (repeated identical messages, random gibberish, advertising). If detected, a polite rejection is sent immediately — saving AI API costs.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">3</div>
+        <div class="flow-content">
+          <h4>Load Conversation History</h4>
+          <p>Previous messages in this session are loaded from the database. This allows Claude to understand context — "you mentioned your order earlier, this must be about that."</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">4</div>
+        <div class="flow-content">
+          <h4>Intent Detection + Language</h4>
+          <p>The system classifies WHY the customer is messaging (order status? complaint? general question?) and detects what language they're using. All without calling Claude — this is fast rule-based code.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">5</div>
+        <div class="flow-content">
+          <h4>Human Request Check</h4>
+          <p>If intent is "human_request" (e.g., "I want to speak to a person"), the system immediately creates a handoff record and returns a message — NO Claude call made. Faster and cheaper.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">6</div>
+        <div class="flow-content">
+          <h4>Sentiment Analysis</h4>
+          <p>The message is scored from -1 (very angry) to +1 (happy). Score is stored per conversation so the admin can see emotional trends over time.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">7</div>
+        <div class="flow-content">
+          <h4>Negative Sentiment Escalation</h4>
+          <p>If sentiment &lt; -0.6 AND intent is complaint/refund → immediate handoff to human. Angry customers are never left talking to a bot. This is a key business rule.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">8</div>
+        <div class="flow-content">
+          <h4>RAG — Knowledge Base Search</h4>
+          <p>The customer's message is converted to a vector (numbers) and compared against all FAQs in FAISS vector database. Top 3 most similar FAQs are retrieved as "context" for Claude.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">9</div>
+        <div class="flow-content">
+          <h4>Claude Generates Response</h4>
+          <p>Claude receives: business name + FAQ context + conversation history + intent + sentiment. It generates a response AND assigns a confidence score (0.0 to 1.0) for how sure it is.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">10</div>
+        <div class="flow-content">
+          <h4>Confidence Check</h4>
+          <p>If Claude's confidence is below the threshold (default 0.70) OR Claude sets requires_handoff=true, the conversation escalates to a human. Low-confidence responses are never shown to customers.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">11</div>
+        <div class="flow-content">
+          <h4>Store &amp; Respond</h4>
+          <p>The message exchange is saved to the database (for admin to see), and the response is returned to the customer. If handoff was triggered at any step, a helpdesk ticket is created in Zendesk/Freshdesk automatically.</p>
+        </div>
+      </div>
+    </div>
+
+    <h2>The Handoff System — When AI Can't Help</h2>
+    <p>When any of these conditions trigger, the automation creates a <strong>Handoff</strong>:</p>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🙋</div>
+        <h4>User Requested</h4>
+        <p>"I want to talk to a human" — instant escalation, no AI called.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">😡</div>
+        <h4>Negative Sentiment</h4>
+        <p>Customer score &lt; -0.6 while complaining or asking for refund.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🤷</div>
+        <h4>Low Confidence</h4>
+        <p>Claude isn't sure enough (below 70% confidence threshold).</p>
+      </div>
+    </div>
+
+    <div class="info-box success">
+      <strong>What happens during a handoff:</strong>
+      1. Handoff record created in database with reason + session details<br>
+      2. If Zendesk or Freshdesk is configured → ticket created automatically (in background)<br>
+      3. Customer receives a message: "Connecting you with a human agent" (different message depending on business hours)<br>
+      4. Admin sees the handoff in their dashboard and can read the full conversation to respond
+    </div>
+
+    <h2>RAG — How Knowledge Base Search Works</h2>
+    <p>RAG stands for <strong>Retrieval Augmented Generation</strong>. Instead of asking Claude to just "know" everything, we give it relevant information from YOUR specific knowledge base.</p>
+
+    <div class="code-block">
+# When you add an FAQ to knowledge base:
+Question: "Do you offer free shipping?"
+Answer:   "Yes, free shipping on all orders over $50."
+
+↓ Embedding model converts to vector ↓
+
+[0.23, -0.51, 0.88, 0.11, ...] (384 numbers representing meaning)
+Stored in FAISS index (fast vector search database)
+
+# When customer asks: "Is shipping free?"
+1. Convert question to same vector format
+2. Find top 3 closest vectors in FAISS (cosine similarity)
+3. Return: "Do you offer free shipping? → Yes, free shipping on all orders over $50."
+4. Give this text to Claude as context
+5. Claude uses it to answer the customer accurately</div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 6 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 6</div>
+    <div class="chapter-title">Real-Time Data — WebSockets &amp; How It Works in the Real World</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">Have you ever noticed how AI chatbots (like ChatGPT) type their response word by word, rather than showing everything at once? That's WebSocket streaming. This project does the same thing.</p>
+
+    <h2>HTTP vs. WebSocket — The Key Difference</h2>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">📮</div>
+        <h4>Regular HTTP (like sending a letter)</h4>
+        <p>You send a request → server processes everything → server sends complete response → connection closes. Customer waits 3-5 seconds seeing nothing, then gets full reply.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📞</div>
+        <h4>WebSocket (like a phone call)</h4>
+        <p>Connection stays open. Server sends words as it generates them. Customer sees each word appear instantly — much better experience, feels "alive".</p>
+      </div>
+    </div>
+
+    <h2>How WebSocket Streaming Works in This Project</h2>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-num">1</div>
+        <div class="flow-content">
+          <h4>Customer opens chat widget</h4>
+          <p>Frontend's useWebSocket hook connects to: <span class="code-inline">ws://yourapp.com/api/chat/ws/session-abc123</span></p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">2</div>
+        <div class="flow-content">
+          <h4>Server sends "connected" event</h4>
+          <p>{"type": "connected", "data": {"session_id": "abc123", "message": "Connected to My Business support"}}</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">3</div>
+        <div class="flow-content">
+          <h4>Customer sends message</h4>
+          <p>Frontend sends over WebSocket: {"message": "Tell me about your return policy"}</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">4</div>
+        <div class="flow-content">
+          <h4>Server sends "typing" indicator</h4>
+          <p>{"type": "typing", "data": {"typing": true}} — shows animated dots in the chat UI</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">5</div>
+        <div class="flow-content">
+          <h4>Server sends "stream_start"</h4>
+          <p>Pre-processing done (spam check, intent, RAG). About to start streaming Claude's response.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">6</div>
+        <div class="flow-content">
+          <h4>Server streams tokens one by one</h4>
+          <p>{"type": "stream_token", "data": {"token": "Our"}} → "return" → "policy" → "allows" → ... Customer sees words appear in real-time.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">7</div>
+        <div class="flow-content">
+          <h4>Server sends "stream_end"</h4>
+          <p>{"type": "stream_end", "data": {"intent": "general", "confidence": 0.88, "sentiment": "neutral"}} — full metadata delivered.</p>
+        </div>
+      </div>
+    </div>
+
+    <h2>How This Works in the Real World</h2>
+    <p>When this is deployed (e.g., on HuggingFace Spaces or a cloud server), here's what happens in a real business scenario:</p>
+
+    <div class="info-box">
+      <strong>Scenario: A customer visits your e-commerce website at 11 PM</strong><br><br>
+      1. Customer sees chat bubble in bottom-right corner → clicks it<br>
+      2. WebSocket connects to your server (same one serving the website)<br>
+      3. Customer types: "I ordered yesterday and it still says processing, is everything ok?"<br>
+      4. Intent: order_status → Claude calls order lookup tool → finds ORD-2847 → "Processing, expected to ship in 24 hours"<br>
+      5. Customer sees response stream in ~1 second<br>
+      6. Customer happy → no handoff needed<br>
+      7. All of this happened at 11 PM with NO human agent involved<br>
+      8. Admin sees the conversation in dashboard next morning
+    </div>
+
+    <div class="info-box warning">
+      <strong>Outside Business Hours:</strong>
+      If a handoff IS needed at 11 PM, the customer gets: "Our support team is currently offline. They'll get back to you when they open at 9 AM. We've created a support ticket for you." A Zendesk/Freshdesk ticket is created automatically. The human agent sees it when they arrive in the morning.
+    </div>
+
+    <h2>Session Management — How the System Remembers Who You Are</h2>
+    <p>Each customer gets a unique <strong>session_id</strong> (a random string like <span class="code-inline">sess_a3f7b2c1</span>). This ID is:</p>
+    <ul>
+      <li>Stored in the browser's memory while the chat is open</li>
+      <li>Sent with every WebSocket message</li>
+      <li>Used to look up conversation history in the database</li>
+      <li>For WhatsApp: the session ID is <span class="code-inline">wa_{phone_number}</span> — so it tracks conversations by phone</li>
+    </ul>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 7 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 7</div>
+    <div class="chapter-title">How to Give This Project to Clients</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">You've built a powerful AI customer support system. Here's exactly how to package it, deploy it, and hand it over to a paying client so they can use it for their business.</p>
+
+    <h2>What a Client Gets</h2>
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">💬</div>
+        <h4>Chat Widget</h4>
+        <p>A customer-facing chat interface at their domain. Their customers talk to the AI 24/7.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🖥️</div>
+        <h4>Admin Dashboard</h4>
+        <p>A private panel at /admin to see all conversations, analytics, handoffs, and manage settings.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">⚙️</div>
+        <h4>Full Control</h4>
+        <p>Client can add/edit FAQs, change business hours, connect WhatsApp, connect helpdesk tools.</p>
+      </div>
+    </div>
+
+    <h2>Deployment Options for Clients</h2>
+
+    <h3>Option 1: HuggingFace Spaces (FREE — Best for Demo)</h3>
+    <div class="info-box success">
+      <strong>Steps:</strong><br>
+      1. Create HuggingFace account → New Space → Docker SDK<br>
+      2. Push your code to the Space's git repository<br>
+      3. Add ANTHROPIC_API_KEY as a Secret in Space settings<br>
+      4. App runs at: https://huggingface.co/spaces/username/space-name<br>
+      <strong>Cost: Free (2 CPU, 16GB RAM on free tier)</strong>
+    </div>
+
+    <h3>Option 2: Railway / Render (Easy Cloud — $5-20/month)</h3>
+    <div class="info-box">
+      <strong>Steps:</strong><br>
+      1. Connect your GitHub repository<br>
+      2. Railway/Render auto-detects Dockerfile<br>
+      3. Add environment variables (ANTHROPIC_API_KEY, etc.)<br>
+      4. App gets a URL like: https://yourapp.railway.app<br>
+      <strong>Custom domain support, SSL included</strong>
+    </div>
+
+    <h3>Option 3: VPS (DigitalOcean/AWS — Full Control)</h3>
+    <div class="info-box warning">
+      <strong>Steps:</strong><br>
+      1. Get a Linux server (Ubuntu 22.04)<br>
+      2. Install Docker: <span class="code-inline">apt install docker.io docker-compose</span><br>
+      3. Upload your project files<br>
+      4. Create .env file with all secrets<br>
+      5. Run: <span class="code-inline">docker-compose up -d</span><br>
+      6. Set up Nginx as reverse proxy, add SSL certificate (Let's Encrypt)<br>
+      <strong>Most control, best for serious clients ($6-20/month)</strong>
+    </div>
+
+    <h2>Embedding the Chat Widget on a Client's Website</h2>
+    <p>The client doesn't need to replace their entire website — they just add one line of code to embed the chat widget:</p>
+
+    <div class="code-block">
+&lt;!-- Add this to the client's website before &lt;/body&gt; --&gt;
+&lt;script&gt;
+  window.AISupportConfig = {
+    apiUrl: "https://your-deployed-app.com",
+    businessName: "Client Business Name",
+    primaryColor: "#0f3460"
+  };
+&lt;/script&gt;
+&lt;script src="https://your-deployed-app.com/assets/widget.js"&gt;&lt;/script&gt;</div>
+
+    <div class="info-box">
+      <strong>Note:</strong> Currently this project serves the full React app, not a standalone embeddable widget. For true embed functionality, the ChatWidget component would need to be built as a separate JavaScript bundle. This is a potential future enhancement.
+    </div>
+
+    <h2>Client Onboarding Checklist</h2>
+    <table>
+      <tr><th>Step</th><th>Action</th><th>Who Does It</th></tr>
+      <tr><td>1</td><td>Deploy the app to cloud (Docker)</td><td>You (developer)</td></tr>
+      <tr><td>2</td><td>Set ANTHROPIC_API_KEY, SECRET_KEY, ADMIN_EMAIL, ADMIN_PASSWORD in .env</td><td>You</td></tr>
+      <tr><td>3</td><td>Add client's BUSINESS_NAME, business hours</td><td>You</td></tr>
+      <tr><td>4</td><td>Log into admin panel, add their FAQs and product information</td><td>Client or You</td></tr>
+      <tr><td>5</td><td>Connect WhatsApp (optional) — give WhatsApp Business verification</td><td>Client (needs Meta Business account)</td></tr>
+      <tr><td>6</td><td>Connect Zendesk/Freshdesk (optional)</td><td>Client (needs their API key)</td></tr>
+      <tr><td>7</td><td>Add the chat widget to their website</td><td>You or Client's web developer</td></tr>
+      <tr><td>8</td><td>Train client on admin dashboard usage</td><td>You</td></tr>
+    </table>
+
+    <h2>Customization for Each Client</h2>
+    <p>Each client needs their own instance (separate deployment). You can customize:</p>
+    <ul>
+      <li>Business name and branding (colors, logo in sidebar)</li>
+      <li>Knowledge base content (their specific FAQs, policies, products)</li>
+      <li>Confidence threshold (how quickly to escalate to human)</li>
+      <li>Business hours (when to show "agent offline" message)</li>
+      <li>Admin accounts (create accounts for their support team)</li>
+    </ul>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 8 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 8</div>
+    <div class="chapter-title">WhatsApp &amp; Email — Their Role in the Automation</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">WhatsApp and Email are the two most important communication channels in this project. WhatsApp lets the AI talk to customers on their phones. Email alerts the support team when something needs human attention.</p>
+
+    <h2>WhatsApp Integration — Complete Explanation</h2>
+
+    <h3>How WhatsApp Messaging Works (Meta Cloud API)</h3>
+    <p>WhatsApp doesn't let just anyone send messages programmatically. You need Meta's official <strong>WhatsApp Business API</strong> (Cloud API). Here's how the connection works:</p>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-num">1</div>
+        <div class="flow-content">
+          <h4>Client's customer sends WhatsApp message to business number</h4>
+          <p>Example: Customer sends "Where is my order?" to +1-800-BUSINESS</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">2</div>
+        <div class="flow-content">
+          <h4>Meta's servers receive it</h4>
+          <p>WhatsApp's backend (at Meta/Facebook) receives the message</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">3</div>
+        <div class="flow-content">
+          <h4>Meta forwards to your Webhook URL (POST request)</h4>
+          <p>Meta sends a POST request to your app's URL: <span class="code-inline">POST https://yourapp.com/api/whatsapp/webhook</span> with the message data in JSON format</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">4</div>
+        <div class="flow-content">
+          <h4>Your app processes the message</h4>
+          <p>whatsapp.py receives it → runs through full AI pipeline (same as web chat) → gets AI response</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">5</div>
+        <div class="flow-content">
+          <h4>Your app sends reply via Meta API</h4>
+          <p>whatsapp_service.send_text(phone, response) → POST to Meta's API → message delivered to customer's WhatsApp</p>
+        </div>
+      </div>
+    </div>
+
+    <h3>Required Setup for WhatsApp</h3>
+    <table>
+      <tr><th>What You Need</th><th>Where to Get It</th></tr>
+      <tr><td>Meta Developer Account</td><td>developers.facebook.com</td></tr>
+      <tr><td>WhatsApp Business Account</td><td>business.facebook.com</td></tr>
+      <tr><td>WHATSAPP_TOKEN</td><td>Meta Developer Portal → WhatsApp → API Setup → Access Token</td></tr>
+      <tr><td>WHATSAPP_PHONE_ID</td><td>Meta Developer Portal → WhatsApp → API Setup → Phone Number ID</td></tr>
+      <tr><td>WHATSAPP_VERIFY_TOKEN</td><td>You choose any secret string (both Meta and your app use the same one)</td></tr>
+      <tr><td>WHATSAPP_APP_SECRET</td><td>Meta Developer Portal → App Settings → Basic → App Secret</td></tr>
+    </table>
+
+    <h3>Webhook Verification — The Security Handshake</h3>
+    <p>Before Meta starts sending you messages, they verify you own the URL by doing a one-time GET request:</p>
+    <div class="code-block">
+Meta sends:
+GET /api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=my_verify_token&hub.challenge=12345
+
+Your app checks:
+  - hub.mode == "subscribe"?  ✓
+  - hub.verify_token matches your WHATSAPP_VERIFY_TOKEN?  ✓
+
+Your app responds: "12345" (the challenge number)
+Meta knows the webhook is valid and starts sending messages to you.</div>
+
+    <h3>Signature Verification — Preventing Fake Messages</h3>
+    <p>Every message from Meta includes a signature in the headers. Your app verifies this signature (using HMAC-SHA256) to confirm the message is genuinely from Meta and not a hacker trying to fake messages:</p>
+    <div class="code-block">
+Header received: X-Hub-Signature-256: sha256=abc123...
+
+Your app computes:
+expected = "sha256=" + HMAC(WHATSAPP_APP_SECRET, request_body, SHA256)
+
+If expected == received signature → message is authentic
+If not → return 403 Forbidden (reject the request)</div>
+
+    <h2>Email Alerts — How They Work</h2>
+
+    <h3>When Emails Are Sent</h3>
+    <p>The email service sends automatic alert emails to the admin/support team in these situations:</p>
+
+    <table>
+      <tr><th>Trigger</th><th>Email Sent</th><th>Why</th></tr>
+      <tr><td>Handoff created</td><td>"New customer escalation: [reason]"</td><td>Support team needs to respond</td></tr>
+      <tr><td>Very angry customer</td><td>"Urgent: Negative sentiment escalation"</td><td>Needs immediate human attention</td></tr>
+      <tr><td>System errors</td><td>"Alert: AI processing error"</td><td>Developer needs to investigate</td></tr>
+    </table>
+
+    <h3>How Email Is Sent (SMTP)</h3>
+    <p>SMTP (Simple Mail Transfer Protocol) is the standard for sending email programmatically. The project uses Python's built-in <span class="code-inline">smtplib</span>:</p>
+    <div class="code-block">
+# Configuration in .env:
+SMTP_HOST=smtp.gmail.com       # Gmail's SMTP server
+SMTP_PORT=587                  # TLS port
+SMTP_USER=youremail@gmail.com  # Your Gmail address
+SMTP_PASS=abcd efgh ijkl mnop  # Gmail App Password (not your regular password!)
+ALERT_EMAIL=admin@company.com  # Where to send alerts</div>
+
+    <div class="info-box warning">
+      <strong>Gmail Setup:</strong> You cannot use your regular Gmail password for SMTP. You must:
+      1. Enable 2-Factor Authentication on Gmail
+      2. Go to Google Account → Security → App Passwords
+      3. Create an App Password for "Mail"
+      4. Use that 16-character password as SMTP_PASS
+    </div>
+
+    <h3>Email is Background (Non-Blocking)</h3>
+    <p>Email sending happens in a background thread — meaning the customer gets their response immediately, and the email alert is sent in the background without delaying anything. This is critical for performance.</p>
+
+    <div class="code-block">
+# email_service.py (simplified)
+import threading
+import smtplib
+
+def send_alert_async(subject, body):
+    """Fire-and-forget email — never blocks the API response."""
+    def _send():
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+            server.starttls()
+            server.login(SMTP_USER, SMTP_PASS)
+            server.sendmail(SMTP_USER, ALERT_EMAIL, message)
+
+    threading.Thread(target=_send, daemon=True).start()
+    # Returns immediately — email sends in background</div>
+
+    <h2>WhatsApp vs. Web Chat — Comparison</h2>
+    <table>
+      <tr><th>Feature</th><th>Web Chat</th><th>WhatsApp</th></tr>
+      <tr><td>Interface</td><td>Chat bubble on website</td><td>WhatsApp app on customer's phone</td></tr>
+      <tr><td>Connection</td><td>WebSocket (real-time streaming)</td><td>Meta webhook (HTTP POST per message)</td></tr>
+      <tr><td>Streaming</td><td>Yes — words appear as typed</td><td>No — full message sent at once</td></tr>
+      <tr><td>Session ID</td><td>Random UUID per browser session</td><td>wa_{phone_number} (tracks by phone)</td></tr>
+      <tr><td>Setup required</td><td>None (works out of the box)</td><td>Meta Business account + API credentials</td></tr>
+      <tr><td>Best for</td><td>Website visitors</td><td>Mobile-first customers, returning customers</td></tr>
+    </table>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ CHAPTER 9 ═══════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Chapter 9</div>
+    <div class="chapter-title">Promoting This Project to Clients &amp; Knowing the Limitations</div>
+  </div>
+  <div class="container">
+
+    <p class="section-intro">Now that you understand the entire system, let's talk about how to sell it and — equally important — what to be honest about with clients.</p>
+
+    <h2>Who Are Your Target Clients?</h2>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🛒</div>
+        <h4>E-Commerce Stores</h4>
+        <p>Handle "where's my order?", returns, refunds, product questions. High volume, repetitive queries — perfect for AI.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏥</div>
+        <h4>Healthcare Clinics</h4>
+        <p>Answer appointment FAQs, operating hours, insurance questions. NOT medical advice — only operational info.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏨</div>
+        <h4>Hotels &amp; Hospitality</h4>
+        <p>Amenities, check-in times, local recommendations, booking FAQs. Reduces front desk load.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">💼</div>
+        <h4>SaaS Companies</h4>
+        <p>Product documentation Q&A, billing FAQs, onboarding help. Reduces support ticket volume.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏦</div>
+        <h4>Financial Services</h4>
+        <p>General policy questions only. Cannot give financial advice — but can handle account process FAQs.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🎓</div>
+        <h4>Education Platforms</h4>
+        <p>Course FAQs, enrollment questions, technical support. Great for reducing repetitive student queries.</p>
+      </div>
+    </div>
+
+    <h2>How to Pitch This Project</h2>
+
+    <h3>The Core Value Proposition</h3>
+    <div class="info-box success">
+      <strong>"Your customers get instant answers 24/7 — even at 3 AM. Your support team only handles the complex cases that actually need a human. You save time and money while improving customer satisfaction."</strong>
+    </div>
+
+    <h3>Key Selling Points</h3>
+    <ul>
+      <li><strong>24/7 Availability:</strong> AI never sleeps, never takes a day off</li>
+      <li><strong>Multilingual:</strong> Automatically detects and responds in the customer's language</li>
+      <li><strong>Smart Escalation:</strong> Only routes truly complex cases to humans — saving your team time</li>
+      <li><strong>Order Lookup:</strong> Customers can check order status without contacting support at all</li>
+      <li><strong>WhatsApp Support:</strong> Meet customers where they already are</li>
+      <li><strong>Full Analytics:</strong> See response accuracy, sentiment trends, handoff rates</li>
+      <li><strong>GDPR Compliant:</strong> Data export and deletion for European clients</li>
+      <li><strong>Helpdesk Integration:</strong> Auto-creates Zendesk/Freshdesk tickets on handoff</li>
+    </ul>
+
+    <h3>ROI Argument for Clients</h3>
+    <table>
+      <tr><th>Without AI Support</th><th>With This System</th></tr>
+      <tr><td>Support agent handles 50 tickets/day</td><td>AI handles 80% → agent handles 10 complex cases</td></tr>
+      <tr><td>Customers wait hours for response</td><td>Instant response, 24/7</td></tr>
+      <tr><td>3 support agents needed at $3,000/month each</td><td>1 agent + AI at $100-200/month API cost</td></tr>
+      <tr><td>Closed on weekends</td><td>AI handles weekends automatically</td></tr>
+    </table>
+
+    <h3>Pricing Model Suggestions</h3>
+    <table>
+      <tr><th>Tier</th><th>Price</th><th>What's Included</th></tr>
+      <tr><td>Setup Fee</td><td>$500-2,000</td><td>Deploy, configure, train on their data, onboard team</td></tr>
+      <tr><td>Monthly SaaS</td><td>$100-500/month</td><td>Hosting, maintenance, updates (you charge client, you pay Anthropic)</td></tr>
+      <tr><td>WhatsApp Add-on</td><td>+$100/month</td><td>WhatsApp integration and management</td></tr>
+      <tr><td>Helpdesk Integration</td><td>+$50/month</td><td>Zendesk or Freshdesk connection</td></tr>
+    </table>
+
+    <h2>Limitations — Be Honest With Clients</h2>
+
+    <div class="info-box danger">
+      <strong>⚠️ Important: Always disclose these limitations to clients before signing contracts.</strong>
+    </div>
+
+    <h3>Technical Limitations</h3>
+    <table>
+      <tr><th>Limitation</th><th>Details</th><th>Workaround</th></tr>
+      <tr><td>Only knows what you tell it</td><td>Claude can ONLY answer based on the FAQs you add. It cannot browse the internet or access client's internal systems.</td><td>Add comprehensive FAQs, upload product manuals as PDFs</td></tr>
+      <tr><td>API cost scales with usage</td><td>Anthropic charges per token (word). High traffic = higher costs. ~$0.003 per response on Sonnet.</td><td>Set rate limits, use Haiku for simpler queries</td></tr>
+      <tr><td>No real-time inventory</td><td>The order system uses demo data. For real orders, client's order system (Shopify, etc.) would need to be connected.</td><td>Build custom integration with client's order management system</td></tr>
+      <tr><td>SQLite has scaling limits</td><td>SQLite works for thousands of conversations/day but not millions. Not suitable for extremely high traffic.</td><td>Switch to PostgreSQL (one config change in DATABASE_URL)</td></tr>
+      <tr><td>No native embeddable widget</td><td>Currently serves full React app. Cannot easily embed just the chat bubble on an existing website.</td><td>Build standalone widget.js bundle (future enhancement)</td></tr>
+    </table>
+
+    <h3>Business Limitations</h3>
+    <table>
+      <tr><th>Limitation</th><th>Details</th></tr>
+      <tr><td>Cannot give professional advice</td><td>Should NOT be used for medical, legal, or financial advice. Only operational/FAQ-type answers.</td></tr>
+      <tr><td>AI can hallucinate</td><td>Claude might occasionally generate incorrect information, especially if knowledge base is sparse. Monitor handoff rates.</td></tr>
+      <tr><td>WhatsApp requires business verification</td><td>Client needs a verified WhatsApp Business account from Meta — this approval process can take weeks.</td></tr>
+      <tr><td>No voice support</td><td>Text only. No phone calls, voice messages, or speech recognition.</td></tr>
+      <tr><td>No payment processing</td><td>Cannot initiate refunds, accept payments, or modify orders. Can only provide information.</td></tr>
+      <tr><td>Language quality varies</td><td>Claude's quality in some less-common languages may be lower than in English.</td></tr>
+    </table>
+
+    <h3>What to Promise vs. What to Avoid Promising</h3>
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">✅</div>
+        <h4>Safe to Promise</h4>
+        <p>• 24/7 instant first response<br>• Reduction in repetitive support tickets<br>• Full conversation visibility in dashboard<br>• Auto-escalation for complex cases<br>• Multilingual support</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">❌</div>
+        <h4>Do NOT Promise</h4>
+        <p>• "AI will replace all your support staff" — it helps, not replaces<br>• "100% accuracy" — AI has error rates<br>• "Works with any volume" — SQLite has limits<br>• "Knows everything about your products" — only knows what you add</p>
+      </div>
+    </div>
+
+    <h2>Competitive Advantages</h2>
+    <p>Why would a client choose this custom solution over Intercom, Zendesk AI, or Freshdesk Freddy?</p>
+    <ul>
+      <li><strong>Full data ownership:</strong> All conversations stored on their own infrastructure, not a third party's servers</li>
+      <li><strong>No per-seat pricing:</strong> SaaS tools charge per agent. This is flat cost.</li>
+      <li><strong>Customizable AI behavior:</strong> You control the prompt, confidence threshold, escalation rules</li>
+      <li><strong>White-label:</strong> Can be fully branded as the client's own product</li>
+      <li><strong>Open to integration:</strong> Can connect to any system via API</li>
+      <li><strong>Much lower cost:</strong> $100-200/month vs $500-2000/month for enterprise support tools</li>
+    </ul>
+
+    <div class="info-box success">
+      <strong>Final Advice:</strong>
+      Start with a pilot project. Offer one client a discounted or free deployment in exchange for a case study. Once you have real metrics ("80% of support queries handled by AI, 40% reduction in response time"), those numbers become your best sales tool. Show results, not just features.
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════ APPENDIX ════════════════════════════════ -->
+<div class="chapter">
+  <div class="chapter-header">
+    <div class="chapter-number">Appendix</div>
+    <div class="chapter-title">Quick Reference — Key Terms &amp; Glossary</div>
+  </div>
+  <div class="container">
+
+    <table>
+      <tr><th>Term</th><th>What It Means in Plain English</th></tr>
+      <tr><td>FastAPI</td><td>Python framework for building APIs. Like Django or Flask but faster and more modern.</td></tr>
+      <tr><td>React</td><td>JavaScript library for building user interfaces. Makes the "clicking and typing" parts of the website.</td></tr>
+      <tr><td>TypeScript</td><td>JavaScript with types added. Catches bugs before the code runs.</td></tr>
+      <tr><td>SQLite</td><td>A database in a single file. Perfect for small to medium apps. No separate server needed.</td></tr>
+      <tr><td>SQLAlchemy</td><td>Python library that lets you work with databases using Python objects instead of SQL.</td></tr>
+      <tr><td>Pydantic</td><td>Python library for validating data. Ensures API requests have the right format.</td></tr>
+      <tr><td>FAISS</td><td>Facebook AI Similarity Search. A library for finding similar vectors quickly (used for knowledge base search).</td></tr>
+      <tr><td>Vector/Embedding</td><td>A list of numbers representing the "meaning" of a text. Similar texts have similar numbers.</td></tr>
+      <tr><td>RAG</td><td>Retrieval Augmented Generation — searching your documents to give Claude context before generating a response.</td></tr>
+      <tr><td>WebSocket</td><td>A persistent connection between browser and server. Unlike HTTP (open/close per request), WebSocket stays open so data can flow both ways continuously.</td></tr>
+      <tr><td>JWT</td><td>JSON Web Token — an encrypted "pass" that proves who you are without storing session data on the server.</td></tr>
+      <tr><td>Webhook</td><td>A URL on your server that another service (like WhatsApp/Meta) calls when something happens. "Call us when a message arrives."</td></tr>
+      <tr><td>SMTP</td><td>Simple Mail Transfer Protocol — the standard way computers send emails over the internet.</td></tr>
+      <tr><td>Docker</td><td>A tool that packages your entire app (code + Python + Node.js + dependencies) into a container that runs identically anywhere.</td></tr>
+      <tr><td>Anthropic SDK</td><td>Official Python library from Anthropic to call Claude AI models easily.</td></tr>
+      <tr><td>Handoff</td><td>When the AI can't handle a conversation and passes it to a human support agent.</td></tr>
+      <tr><td>Confidence Score</td><td>Claude's self-assessment (0 to 1) of how sure it is about its answer. Below 0.7 → escalate to human.</td></tr>
+      <tr><td>Intent</td><td>The purpose/category of a customer's message. "Why are they writing to us?"</td></tr>
+      <tr><td>Sentiment</td><td>The emotional tone of a message. Positive (happy) / Negative (angry) / Neutral.</td></tr>
+      <tr><td>GDPR</td><td>European data protection law. Requires businesses to let users see/delete their personal data.</td></tr>
+      <tr><td>Zendesk/Freshdesk</td><td>Professional helpdesk tools used by support teams to manage and track customer issues.</td></tr>
+      <tr><td>Redis</td><td>An in-memory database used here for rate limiting (counting how many messages a user sends per minute).</td></tr>
+      <tr><td>Zustand</td><td>A simple state management library for React. Stores global app state (like who's logged in).</td></tr>
+      <tr><td>Vite</td><td>A fast build tool for React. Compiles TypeScript/JSX into browser-readable JavaScript.</td></tr>
+      <tr><td>uvicorn</td><td>The web server that runs FastAPI. Handles incoming HTTP connections.</td></tr>
+      <tr><td>CORS</td><td>Cross-Origin Resource Sharing — a browser security rule. Allows/blocks web pages from calling APIs on different domains.</td></tr>
+    </table>
+
+    <div style="margin-top: 60px; text-align: center; color: #718096; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 30px;">
+      <p>AI Customer Support System — Complete Project Guide</p>
+      <p>Built with FastAPI · React · Claude AI · FAISS · Docker · HuggingFace Spaces</p>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
