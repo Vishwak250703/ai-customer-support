@@ -113,13 +113,15 @@ With 73 cases, one case is worth 1.4 points. The set was written by the develope
 ```powershell
 git clone https://github.com/Vishwak250703/ai-customer-support.git
 cd ai-customer-support
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
 copy .env.example .env             # add GROQ_API_KEY (free at console.groq.com), or start without one
 cd frontend; npm ci; npm run build; cd ..
 uvicorn app.main:app --port 7860
 ```
+
+Use Python 3.11: pytest crashes on 3.10.0.
 
 - Demo shop: http://localhost:7860. Try order `BG-10421` with `anna.becker@example.com`.
 - Dashboard: http://localhost:7860/admin. "Look around without an account" shows sample data only.
