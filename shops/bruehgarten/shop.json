@@ -1,0 +1,24 @@
+{
+  "id": "bruehgarten",
+  "name": "Brühgarten",
+  "fictional": true,
+  "sells": {
+    "de": "Spezialitätenkaffee, Handmühlen, Wasserkessel und Zubehör für Filterkaffee",
+    "en": "speciality coffee, hand grinders, kettles and pour-over accessories"
+  },
+  "support_email": "support@bruehgarten.example",
+  "currency": "EUR",
+  "default_language": "de",
+  "accent": "#7A1F4B",
+  "order_prefix": "BG",
+  "order_digits": 5,
+  "hours": { "timezone": "Europe/Berlin", "open": 9, "close": 17, "days": [0, 1, 2, 3, 4] },
+  "greeting": {
+    "de": "Hallo! Ich bin der KI-Assistent von Brühgarten. Ich helfe bei Bestellungen, Versand, Rückgabe und Kaffeefragen.",
+    "en": "Hi! I'm the Brühgarten AI assistant. I can help with orders, shipping, returns and coffee questions."
+  },
+  "suggestions": {
+    "de": ["Wo ist meine Bestellung?", "Was kostet der Versand?", "Kann ich geöffneten Kaffee zurückgeben?", "Mit einem Menschen sprechen"],
+    "en": ["Where is my order?", "How much is shipping?", "Can I return opened coffee?", "Talk to a human"]
+  }
+}

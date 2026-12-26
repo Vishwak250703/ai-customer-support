@@ -1,0 +1,5 @@
+# Optional: semantic search on top of the keyword search (RETRIEVAL_MODE=hybrid).
+# Needs about 1 GB RAM, so it is not installed on the free 512 MB host.
+-c requirements.txt
+fastembed
+faiss-cpu

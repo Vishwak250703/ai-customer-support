@@ -1,120 +1,87 @@
 """
-Order lookup service — used by Claude tool calling.
-Provides get_order_status() which Claude can call when customers ask about orders.
+Order lookup.
+
+An order is only shown if the order number AND the email address match (or, on WhatsApp, the
+sender's phone number, which Meta has verified). v1 showed any order to anyone who typed ORD-1001.
+
+For a real client, replace the database queries here with calls to Shopify, WooCommerce or an ERP.
+Nothing else needs to change.
 """
 from __future__ import annotations
-from sqlalchemy.orm import Session
-from app.models.db_models import Order
-from app.utils.logger import get_logger
 
-log = get_logger(__name__)
+import hmac
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.db_models import Order
+
+
+def _digits(phone: str) -> str:
+    return "".join(c for c in phone or "" if c.isdigit()).lstrip("0")
 
 
 class OrderService:
-
-    def get_by_order_number(self, db: Session, order_number: str) -> dict | None:
+    def get(self, db: Session, order_number: str) -> dict | None:
+        """No identity check: only for admins and for orders that are already verified."""
         order = db.query(Order).filter_by(order_number=order_number.upper()).first()
-        if not order:
+        return self.serialize(order) if order else None
+
+    def find_verified(self, db: Session, order_number: str, email: str) -> dict | None:
+        order = db.query(Order).filter_by(order_number=order_number.upper()).first()
+        expected = (order.customer_email if order else "").lower().encode()
+        if order and expected and hmac.compare_digest(expected, email.strip().lower().encode()):
+            return self.serialize(order)
+        return None
+
+    def find_by_verified_phone(self, db: Session, phone: str, order_number: str | None = None) -> dict | None:
+        """The given order, or the customer's latest one. The full number must match."""
+        wanted = _digits(phone)
+        if len(wanted) < 8:
             return None
-        return self._serialize(order)
-
-    def get_by_email(self, db: Session, email: str) -> list[dict]:
-        orders = db.query(Order).filter_by(customer_email=email.lower()).all()
-        return [self._serialize(o) for o in orders]
-
-    def get_by_phone(self, db: Session, phone: str) -> list[dict]:
-        # Normalize phone — strip spaces/dashes
-        clean = "".join(c for c in phone if c.isdigit() or c == "+")
-        orders = db.query(Order).filter(Order.customer_phone.contains(clean[-7:])).all()
-        return [self._serialize(o) for o in orders]
+        query = db.query(Order).filter(Order.customer_phone != "")
+        if order_number:
+            query = query.filter_by(order_number=order_number)
+        for order in query.order_by(Order.created_at.desc()):
+            if _digits(order.customer_phone) == wanted:
+                return self.serialize(order)
+        return None
 
     @staticmethod
-    def _serialize(o: Order) -> dict:
+    def serialize(o: Order) -> dict:
         return {
-            "order_number": o.order_number,
-            "status": o.status,
-            "customer_name": o.customer_name,
-            "items": o.items or [],
-            "total_amount": o.total_amount,
-            "currency": o.currency,
-            "tracking_number": o.tracking_number or "Not available",
-            "carrier": o.carrier or "Not available",
-            "estimated_delivery": o.estimated_delivery or "Not available",
-            "placed_on": o.created_at.strftime("%Y-%m-%d") if o.created_at else "",
-            "notes": o.notes or "",
+            "order_number": o.order_number, "status": o.status, "customer_name": o.customer_name,
+            "customer_email": o.customer_email, "items": o.items or [], "total_amount": o.total_amount,
+            "currency": o.currency, "tracking_number": o.tracking_number or "", "carrier": o.carrier or "",
+            "estimated_delivery": o.estimated_delivery or "",
+            "placed_on": o.created_at.strftime("%Y-%m-%d") if o.created_at else "", "notes": o.notes or "",
         }
 
-    def seed_demo_orders(self, db: Session) -> None:
-        """Seed demo orders if none exist."""
-        if db.query(Order).count() > 0:
-            return
-        from datetime import datetime, timezone, timedelta
+    def seed_demo_orders(self, db: Session, orders: list) -> int:
+        """Dates are relative to today, so the demo never looks outdated. Real orders stay untouched."""
         now = datetime.now(timezone.utc)
-        demo = [
-            Order(
-                order_number="ORD-1001",
-                customer_email="john@example.com",
-                customer_phone="+1234567890",
-                customer_name="John Smith",
-                status="shipped",
-                items=[
-                    {"name": "Wireless Headphones", "qty": 1, "price": 79.99},
-                    {"name": "Phone Case", "qty": 2, "price": 12.99},
-                ],
-                total_amount=105.97,
-                currency="USD",
-                tracking_number="1Z999AA10123456784",
-                carrier="UPS",
-                estimated_delivery=(now + timedelta(days=2)).strftime("%Y-%m-%d"),
-                created_at=now - timedelta(days=3),
-            ),
-            Order(
-                order_number="ORD-1002",
-                customer_email="jane@example.com",
-                customer_phone="+9876543210",
-                customer_name="Jane Doe",
-                status="delivered",
-                items=[{"name": "Laptop Stand", "qty": 1, "price": 49.99}],
-                total_amount=49.99,
-                currency="USD",
-                tracking_number="9400111899223397099690",
-                carrier="USPS",
-                estimated_delivery=(now - timedelta(days=1)).strftime("%Y-%m-%d"),
-                created_at=now - timedelta(days=7),
-            ),
-            Order(
-                order_number="ORD-1003",
-                customer_email="alice@example.com",
-                customer_phone="+1122334455",
-                customer_name="Alice Johnson",
-                status="processing",
-                items=[
-                    {"name": "Mechanical Keyboard", "qty": 1, "price": 129.99},
-                    {"name": "Mouse Pad XL", "qty": 1, "price": 24.99},
-                ],
-                total_amount=154.98,
-                currency="USD",
-                tracking_number="",
-                carrier="",
-                estimated_delivery=(now + timedelta(days=5)).strftime("%Y-%m-%d"),
-                created_at=now - timedelta(hours=6),
-            ),
-            Order(
-                order_number="ORD-1004",
-                customer_email="bob@example.com",
-                customer_phone="+5544332211",
-                customer_name="Bob Wilson",
-                status="cancelled",
-                items=[{"name": "USB Hub", "qty": 1, "price": 39.99}],
-                total_amount=39.99,
-                currency="USD",
-                notes="Cancelled by customer request",
-                created_at=now - timedelta(days=2),
-            ),
-        ]
-        db.add_all(demo)
+        for item in orders:
+            data = dict(item)
+            placed, eta = data.pop("placed_days_ago"), data.pop("eta_days")
+            order = db.query(Order).filter_by(order_number=data["order_number"]).first()
+            if order and not order.is_sample:
+                continue
+            if not order:
+                order = Order(order_number=data["order_number"], is_sample=True)
+                db.add(order)
+            for key, value in data.items():
+                setattr(order, key, value)
+            order.created_at = now - timedelta(days=placed, hours=2)
+            order.estimated_delivery = _workday(now + timedelta(days=eta), eta).date().isoformat() if eta is not None else ""
         db.commit()
-        log.info("Seeded %d demo orders", len(demo))
+        return len(orders)
+
+
+def _workday(day: datetime, direction: int) -> datetime:
+    step = timedelta(days=1 if direction >= 0 else -1)
+    while day.weekday() >= 5:
+        day += step
+    return day
 
 
 order_service = OrderService()

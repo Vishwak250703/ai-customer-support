@@ -1,182 +1,139 @@
-"""
-FastAPI application entry point.
-Serves both the API and the built React frontend.
-"""
-import os
+"""App entry point: API, chat widget, demo shop page and the React dashboard."""
+import asyncio
+import secrets
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
+from pathlib import Path
 
-from app.config import settings
-from app.database import init_db
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from app import database
+from app.api.auth import hash_password
 from app.api.router import api_router
+from app.config import ROOT, settings
+from app.core.engine import engine
+from app.core.retrieval import knowledge
+from app.models.db_models import AdminUser
+from app.services import demo_seed, kb_service
+from app.services.gdpr_service import gdpr_service
+from app.services.order_service import order_service
+from app.services.settings_service import settings_service
+from app.shop import get_shop
 from app.utils.logger import get_logger
 
-# ── Sentry (optional) ─────────────────────────────────────────────────────────
+log = get_logger(__name__)
+WEB_DIR = Path(__file__).parent / "web"
+DASHBOARD_DIR = ROOT / "static"
+WEAK_PASSWORDS = {"", "admin", "admin123", "changeme", "changeme123", "password"}
+
 if settings.SENTRY_DSN:
     import sentry_sdk
-    from sentry_sdk.integrations.fastapi import FastApiIntegration
-    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        integrations=[FastApiIntegration(), SqlalchemyIntegration()],
-        traces_sample_rate=0.2,
-        environment="production" if not settings.DEBUG else "development",
-    )
 
-log = get_logger(__name__)
+    sentry_sdk.init(dsn=settings.SENTRY_DSN, traces_sample_rate=0.1, environment=settings.ENVIRONMENT, send_default_pii=False)
 
-STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static")
-
-
-# ── Lifespan ──────────────────────────────────────────────────────────────────
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    log.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
-    os.makedirs("./data", exist_ok=True)
-    os.makedirs("./data/vector_store", exist_ok=True)
-
-    # 1. Init database (create tables)
-    init_db()
-
-    # 2. Seed default data
-    _seed_admin()
-    _seed_sample_faqs()
-    _seed_demo_orders()
-
-    # 3. Load DB setting overrides into live settings_service
-    #    (must happen AFTER init_db so tables exist)
-    _load_settings()
-
-    log.info("Application ready on port 7860")
+async def lifespan(_: FastAPI):
+    database.init_db()
+    with database.SessionLocal() as db:
+        _seed_admin(db)
+        settings_service.load_from_db(db)
+        kb_service.seed_faqs(db)
+        kb_service.reindex(db)
+        if settings.DEMO_MODE:
+            order_service.seed_demo_orders(db, get_shop().load_json("orders.json"))
+            demo_seed.seed_conversations(db)
+    cleanup = asyncio.create_task(_daily_cleanup())
+    log.info("Ready: %s, LLM %s %s", get_shop().name, engine.llm.provider, engine.llm.models)
+    if not engine.llm.enabled:
+        log.warning("No LLM key set: questions are answered directly from the FAQ")
     yield
-    log.info("Application shutdown")
+    cleanup.cancel()
 
 
-# ── App factory ───────────────────────────────────────────────────────────────
-
-app = FastAPI(
-    title=settings.APP_NAME,
-    version=settings.APP_VERSION,
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
-    lifespan=lifespan,
-)
-
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+app = FastAPI(title="AI Customer Support", version=settings.APP_VERSION, docs_url="/api/docs", redoc_url=None, lifespan=lifespan)
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=settings.ALLOWED_ORIGINS, allow_credentials=False,   # tokens, no cookies
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith("/admin"):
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'self' https://huggingface.co"
+    return response
+
 
 app.include_router(api_router)
 
 
-# ── Health check ──────────────────────────────────────────────────────────────
-
 @app.get("/health")
 def health():
-    return {"status": "ok", "app": settings.APP_NAME, "version": settings.APP_VERSION}
+    """Checks what must work: the database and the knowledge base. The LLM may be down."""
+    try:
+        with database.SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "Database unavailable") from None
+    return {"status": "ok", "version": settings.APP_VERSION, "knowledge_entries": len(knowledge), "llm": engine.llm.provider}
 
 
-# ── Serve React SPA ───────────────────────────────────────────────────────────
+@app.get("/widget.js", include_in_schema=False)
+def widget():
+    return FileResponse(WEB_DIR / "widget.js", media_type="text/javascript",
+                        headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})
 
-if os.path.isdir(STATIC_DIR):
-    app.mount("/assets", StaticFiles(directory=os.path.join(STATIC_DIR, "assets")), name="assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
-    def serve_spa(full_path: str, request: Request):
-        if full_path.startswith("api/"):
-            return JSONResponse({"detail": "Not Found"}, status_code=404)
-        index_path = os.path.join(STATIC_DIR, "index.html")
-        if os.path.isfile(index_path):
-            return FileResponse(index_path)
-        return JSONResponse({"detail": "Frontend not built"}, status_code=404)
+app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(WEB_DIR / "demo.html") if settings.DEMO_MODE else RedirectResponse("/admin")
+
+
+if DASHBOARD_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=DASHBOARD_DIR / "assets"), name="assets")
+
+
+@app.get("/admin", include_in_schema=False)
+@app.get("/admin/{path:path}", include_in_schema=False)
+def dashboard(path: str = ""):
+    index = DASHBOARD_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(404, "Dashboard not built. Run: cd frontend && npm ci && npm run build")
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 # ── Startup helpers ───────────────────────────────────────────────────────────
 
-def _load_settings() -> None:
-    """Pull saved AppSetting overrides from DB into the live settings_service."""
-    from app.database import SessionLocal
-    from app.services.settings_service import settings_service
-    db = SessionLocal()
-    try:
-        settings_service.load_from_db(db)
-    finally:
-        db.close()
+def _seed_admin(db) -> None:
+    if db.query(AdminUser).filter_by(email=settings.ADMIN_EMAIL).first():
+        return
+    password = settings.ADMIN_PASSWORD
+    if password.lower() in WEAK_PASSWORDS or (settings.is_production and len(password) < 10):
+        password = secrets.token_urlsafe(12)
+        log.warning("ADMIN_PASSWORD is missing or weak. Generated for %s: %s", settings.ADMIN_EMAIL, password)
+    db.add(AdminUser(email=settings.ADMIN_EMAIL, password_hash=hash_password(password), full_name="Admin", role="admin"))
+    db.commit()
 
 
-def _seed_admin() -> None:
-    from app.database import SessionLocal
-    from app.models.db_models import AdminUser
-    from app.api.auth import hash_password
-
-    db = SessionLocal()
-    try:
-        if not db.query(AdminUser).filter_by(email=settings.ADMIN_EMAIL).first():
-            user = AdminUser(
-                email=settings.ADMIN_EMAIL,
-                password_hash=hash_password(settings.ADMIN_PASSWORD),
-                full_name="Admin",
-                role="admin",
-            )
-            db.add(user)
-            db.commit()
-            log.info("Admin user created: %s", settings.ADMIN_EMAIL)
-    finally:
-        db.close()
+async def _daily_cleanup() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(_delete_expired)
+        except Exception:
+            log.exception("Retention job failed")
+        await asyncio.sleep(24 * 3600)
 
 
-def _seed_demo_orders() -> None:
-    from app.database import SessionLocal
-    from app.services.order_service import order_service
-    db = SessionLocal()
-    try:
-        order_service.seed_demo_orders(db)
-    finally:
-        db.close()
-
-
-def _seed_sample_faqs() -> None:
-    """Load sample FAQs from data/sample_faqs.json on first run."""
-    import json
-    from app.database import SessionLocal
-    from app.models.db_models import KBFAQ
-    from app.services.rag_service import rag_service
-
-    db = SessionLocal()
-    try:
-        if db.query(KBFAQ).count() > 0:
-            return
-
-        faq_file = os.path.join(os.path.dirname(__file__), "..", "data", "sample_faqs.json")
-        if not os.path.isfile(faq_file):
-            return
-
-        with open(faq_file) as f:
-            faqs = json.load(f)
-
-        for item in faqs:
-            faq = KBFAQ(
-                question=item["question"],
-                answer=item["answer"],
-                category=item.get("category", "general"),
-            )
-            db.add(faq)
-            db.flush()
-            rag_service.add_faq(faq.question, faq.answer, faq.id)
-
-        db.commit()
-        log.info("Seeded %d sample FAQs", len(faqs))
-    except Exception as e:
-        log.warning("FAQ seeding skipped: %s", e)
-    finally:
-        db.close()
+def _delete_expired() -> None:
+    with database.SessionLocal() as db:
+        gdpr_service.delete_expired(db, settings.DATA_RETENTION_DAYS)
