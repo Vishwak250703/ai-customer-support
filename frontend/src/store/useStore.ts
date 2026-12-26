@@ -1,88 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { Message } from '../types'
 
-// ── Chat store ────────────────────────────────────────────────────────────────
-
-interface ChatState {
-  sessionId: string | null
-  messages: Message[]
-  isTyping: boolean
-  isHandoff: boolean
-  streamingId: string | null       // ID of the message currently being streamed
-
-  setSessionId: (id: string) => void
-  addMessage: (msg: Message) => void
-  setTyping: (v: boolean) => void
-  setHandoff: (v: boolean) => void
-  clearMessages: () => void
-
-  // Streaming actions
-  startStreaming: (id: string) => void
-  appendToken: (token: string) => void
-  finalizeStream: (metadata: Partial<Message>) => void
-}
-
-export const useChatStore = create<ChatState>()((set) => ({
-  sessionId: null,
-  messages: [],
-  isTyping: false,
-  isHandoff: false,
-  streamingId: null,
-
-  setSessionId: (id) => set({ sessionId: id }),
-  addMessage: (msg) => set((s) => ({ messages: [...s.messages, msg] })),
-  setTyping: (v) => set({ isTyping: v }),
-  setHandoff: (v) => set({ isHandoff: v }),
-  clearMessages: () => set({ messages: [], isHandoff: false, streamingId: null }),
-
-  // Creates a new empty assistant message and marks it as streaming
-  startStreaming: (id) =>
-    set((s) => ({
-      isTyping: false,
-      streamingId: id,
-      messages: [
-        ...s.messages,
-        {
-          id,
-          role: 'assistant' as const,
-          content: '',
-          created_at: new Date().toISOString(),
-        },
-      ],
-    })),
-
-  // Appends a token to the currently streaming message
-  appendToken: (token) =>
-    set((s) => {
-      if (!s.streamingId) return s
-      return {
-        messages: s.messages.map((m) =>
-          m.id === s.streamingId ? { ...m, content: m.content + token } : m
-        ),
-      }
-    }),
-
-  // Finalises the streaming message with full metadata
-  finalizeStream: (metadata) =>
-    set((s) => {
-      if (!s.streamingId) return { ...s, streamingId: null }
-      return {
-        streamingId: null,
-        messages: s.messages.map((m) =>
-          m.id === s.streamingId ? { ...m, ...metadata } : m
-        ),
-      }
-    }),
-}))
-
-// ── Auth store ────────────────────────────────────────────────────────────────
+export interface SessionUser { email: string; role: 'viewer' | 'agent' | 'admin'; full_name: string }
 
 interface AuthState {
   token: string | null
-  user: { email: string; role: string; full_name: string } | null
+  user: SessionUser | null
   setToken: (token: string) => void
-  setUser: (user: AuthState['user']) => void
+  setUser: (user: SessionUser) => void
   logout: () => void
 }
 
@@ -91,16 +16,18 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       token: null,
       user: null,
-      setToken: (token) => {
-        localStorage.setItem('admin_token', token)
-        set({ token })
-      },
+      setToken: (token) => set({ token }),
       setUser: (user) => set({ user }),
-      logout: () => {
-        localStorage.removeItem('admin_token')
-        set({ token: null, user: null })
-      },
+      logout: () => set({ token: null, user: null }),
     }),
-    { name: 'auth-store', partialize: (s) => ({ token: s.token, user: s.user }) },
+    { name: 'auth-store' },
   ),
 )
+
+const RANK = { viewer: 0, agent: 1, admin: 2 }
+
+/** Hides buttons that would only return 403. The server checks the role on every request. */
+export function useCan(role: keyof typeof RANK) {
+  const user = useAuthStore((s) => s.user)
+  return RANK[user?.role ?? 'viewer'] >= RANK[role]
+}

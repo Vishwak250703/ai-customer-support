@@ -5,10 +5,12 @@ import { format } from 'date-fns'
 import { getConversation, updateConversationStatus, resolveHandoff, getHandoffs } from '../../api/client'
 import { Conversation, Handoff } from '../../types'
 import { cn } from '../../utils/cn'
+import { useCan } from '../../store/useStore'
 import toast from 'react-hot-toast'
 
 export function ConversationDetail() {
   const { id } = useParams<{ id: string }>()
+  const canEdit = useCan('agent')
   const [conv, setConv] = useState<Conversation | null>(null)
   const [handoffs, setHandoffs] = useState<Handoff[]>([])
   const [loading, setLoading] = useState(true)
@@ -18,10 +20,10 @@ export function ConversationDetail() {
     try {
       const [c, h] = await Promise.all([
         getConversation(id),
-        getHandoffs('pending'),
+        getHandoffs(),
       ])
       setConv(c)
-      setHandoffs(h.filter((hf) => hf.conversation_id === id))
+      setHandoffs(h.filter((hf) => hf.conversation_id === id && hf.status !== 'resolved'))
     } catch {
       toast.error('Failed to load conversation')
     } finally {
@@ -57,14 +59,14 @@ export function ConversationDetail() {
           </Link>
           <div>
             <h1 className="text-xl font-bold text-gray-900">
-              {conv.customer_name || `Session ${conv.session_id.slice(0, 8)}`}
+              {conv.customer_name || `Visitor ${conv.id.slice(0, 6)}`}
             </h1>
             <p className="text-sm text-gray-500">
               {conv.channel} • {conv.status} • {conv.language}
             </p>
           </div>
         </div>
-        {conv.status !== 'resolved' && (
+        {canEdit && conv.status !== 'resolved' && (
           <button onClick={handleResolve} className="btn-primary">
             <CheckCircle className="w-4 h-4" />
             Mark Resolved
@@ -104,7 +106,7 @@ export function ConversationDetail() {
             <div className={cn('max-w-[75%]', msg.role === 'user' ? 'items-end' : 'items-start', 'flex flex-col')}>
               <div
                 className={cn(
-                  'px-4 py-2.5 rounded-2xl text-sm',
+                  'px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap',
                   msg.role === 'user'
                     ? 'bg-brand-600 text-white rounded-br-sm'
                     : 'bg-gray-100 text-gray-800 rounded-bl-sm',
@@ -112,12 +114,13 @@ export function ConversationDetail() {
               >
                 {msg.content}
               </div>
-              <p className="text-xs text-gray-400 mt-1 flex gap-2">
+              <p className="text-xs text-gray-400 mt-1 flex flex-wrap gap-x-3">
                 {format(new Date(msg.created_at), 'HH:mm')}
-                {msg.confidence !== undefined && (
-                  <span>• {Math.round(msg.confidence * 100)}% confidence</span>
-                )}
-                {msg.intent && <span>• {msg.intent}</span>}
+                {msg.outcome && <span>{msg.outcome}</span>}
+                {msg.answered_by && <span>by {msg.model || msg.answered_by.replace('_', ' ')}</span>}
+                {msg.first_token_ms != null && <span>{msg.first_token_ms} ms</span>}
+                {msg.sources?.[0] && <span>Source: {msg.sources[0].title}</span>}
+                {msg.helpful != null && <span>{msg.helpful ? 'Rated helpful' : 'Rated not helpful'}</span>}
               </p>
             </div>
           </div>

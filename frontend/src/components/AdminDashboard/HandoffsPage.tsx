@@ -1,137 +1,101 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle, ArrowRight, RefreshCw, ExternalLink } from 'lucide-react'
+import { CheckCircle, ExternalLink, RefreshCw } from 'lucide-react'
 import { format } from 'date-fns'
-import { getHandoffs, resolveHandoff } from '../../api/client'
+import toast from 'react-hot-toast'
+import { getHandoffs, resendAlert, resolveHandoff } from '../../api/client'
+import { useCan } from '../../store/useStore'
 import { Handoff } from '../../types'
 import { cn } from '../../utils/cn'
-import toast from 'react-hot-toast'
 
-const statusColors: Record<string, string> = {
-  pending: 'bg-amber-100 text-amber-700',
-  assigned: 'bg-blue-100 text-blue-700',
-  resolved: 'bg-green-100 text-green-700',
+const STATUS: Record<Handoff['status'], { label: string; style: string }> = {
+  awaiting_contact: { label: 'No contact yet', style: 'bg-gray-100 text-gray-700' },
+  pending: { label: 'To do', style: 'bg-amber-100 text-amber-800' },
+  assigned: { label: 'In progress', style: 'bg-blue-100 text-blue-800' },
+  resolved: { label: 'Done', style: 'bg-green-100 text-green-800' },
+}
+const REASONS: Record<string, string> = {
+  no_answer: "Bot didn't know the answer", needs_human: 'Needs a staff action', customer_request: 'Asked for a person',
+  angry_customer: 'Angry customer', safety: 'Safety issue', legal: 'Legal matter', privacy_request: 'Privacy request',
+  billing_problem: 'Billing problem',
 }
 
 export function HandoffsPage() {
-  const [handoffs, setHandoffs] = useState<Handoff[]>([])
-  const [statusFilter, setStatusFilter] = useState('pending')
-  const [loading, setLoading] = useState(true)
+  const [handoffs, setHandoffs] = useState<Handoff[] | null>(null)
+  const [status, setStatus] = useState('pending')
+  const canEdit = useCan('agent')
 
-  const load = async () => {
-    setLoading(true)
+  const load = () => getHandoffs(status || undefined).then(setHandoffs).catch(() => toast.error('Handoffs could not be loaded'))
+  useEffect(() => { load() }, [status])
+
+  const act = async (action: () => Promise<unknown>, done: string) => {
     try {
-      const data = await getHandoffs(statusFilter || undefined)
-      setHandoffs(data)
-    } catch {
-      toast.error('Failed to load handoffs')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { load() }, [statusFilter])
-
-  const handleResolve = async (id: string) => {
-    try {
-      await resolveHandoff(id, 'Resolved by admin')
-      toast.success('Handoff resolved')
+      await action()
+      toast.success(done)
       load()
-    } catch {
-      toast.error('Failed to resolve')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'That did not work')
     }
   }
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-bold text-gray-900">Handoffs</h1>
-        <div className="flex items-center gap-3">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="input-base w-36"
-          >
-            <option value="pending">Pending</option>
-            <option value="assigned">Assigned</option>
-            <option value="resolved">Resolved</option>
+        <div className="flex gap-2">
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="input-base !w-44">
+            {Object.entries(STATUS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
             <option value="">All</option>
           </select>
-          <button onClick={load} className="btn-secondary">
-            <RefreshCw className="w-4 h-4" />
-          </button>
+          <button onClick={load} className="btn-secondary" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
         </div>
       </div>
 
-      {loading ? (
-        <div className="space-y-3">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="card p-4 animate-pulse">
-              <div className="h-4 bg-gray-200 rounded w-1/3 mb-2" />
-              <div className="h-3 bg-gray-100 rounded w-1/2" />
-            </div>
-          ))}
-        </div>
-      ) : handoffs.length === 0 ? (
-        <div className="card p-12 text-center">
-          <CheckCircle className="w-12 h-12 text-green-400 mx-auto mb-3" />
-          <p className="text-gray-500">No {statusFilter} handoffs</p>
-        </div>
+      {handoffs === null ? <p className="text-gray-500">Loading…</p> : handoffs.length === 0 ? (
+        <div className="card p-10 text-center text-gray-600">Nothing here. New handoffs appear when the bot passes a chat to your team.</div>
       ) : (
-        <div className="space-y-3">
+        <ul className="space-y-3">
           {handoffs.map((h) => (
-            <div key={h.id} className="card p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', statusColors[h.status])}>
-                        {h.status}
-                      </span>
-                      <span className="text-sm font-medium text-gray-800 capitalize">
-                        {h.reason.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500">
-                      Created {format(new Date(h.created_at), 'MMM d, HH:mm')}
-                      {h.assigned_to && ` • Assigned to ${h.assigned_to}`}
-                    </p>
-                    {h.notes && <p className="text-sm text-gray-600 mt-1">{h.notes}</p>}
-                    {h.external_ticket_url && (
-                      <a
-                        href={h.external_ticket_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline mt-1"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        {h.helpdesk_provider === 'zendesk' ? 'Zendesk' : 'Freshdesk'} #{h.external_ticket_id}
-                      </a>
-                    )}
+            <li key={h.id} className="card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', STATUS[h.status].style)}>{STATUS[h.status].label}</span>
+                    <span className={cn('text-sm font-semibold', h.reason === 'safety' ? 'text-red-700' : 'text-gray-900')}>{REASONS[h.reason] ?? h.reason}</span>
+                    <span className="text-xs text-gray-500">{h.reference}, {format(new Date(h.created_at), 'd MMM HH:mm')}{h.is_sample && ', sample'}</span>
                   </div>
+                  {h.question && <p className="text-sm text-gray-800 mt-2">“{h.question}”</p>}
+                  <p className="text-sm text-gray-600 mt-1">{[h.customer, h.contact].filter(Boolean).join(', ') || 'The customer has not left an email address.'}</p>
+                  {h.deliveries.length > 0 && (
+                    <p className="text-xs mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                      {h.deliveries.map((d) => (
+                        <span key={d.channel} className={d.status === 'failed' ? 'text-red-700' : 'text-gray-600'}>
+                          {d.channel}: {d.status === 'failed' ? `failed (${d.error})` : d.status}
+                          {d.status === 'failed' && canEdit && (
+                            <button className="underline ml-2" onClick={() => act(() => resendAlert(h.id), 'Sending again')}>Send again</button>
+                          )}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {h.external_ticket_url && (
+                    <a href={h.external_ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline mt-1">
+                      <ExternalLink className="w-3 h-3" /> {h.helpdesk_provider} #{h.external_ticket_id}
+                    </a>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <Link
-                    to={`/admin/conversations/${h.conversation_id}`}
-                    className="btn-secondary text-xs py-1"
-                  >
-                    View <ArrowRight className="w-3 h-3" />
-                  </Link>
-                  {h.status === 'pending' && (
-                    <button
-                      onClick={() => handleResolve(h.id)}
-                      className="btn-primary text-xs py-1"
-                    >
-                      <CheckCircle className="w-3 h-3" />
-                      Resolve
+                <div className="flex gap-2">
+                  <Link to={`/admin/conversations/${h.conversation_id}`} className="btn-secondary">Open chat</Link>
+                  {canEdit && h.status !== 'resolved' && (
+                    <button onClick={() => act(() => resolveHandoff(h.id), 'Marked as done')} className="btn-primary">
+                      <CheckCircle className="w-4 h-4" /> Mark as done
                     </button>
                   )}
                 </div>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

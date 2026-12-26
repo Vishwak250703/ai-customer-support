@@ -1,13 +1,14 @@
 export interface Message {
   id: string
-  role: 'user' | 'assistant' | 'system'
+  role: 'user' | 'assistant'
   content: string
-  intent?: string
-  confidence?: number
-  requires_handoff?: boolean
-  sentiment?: string
-  suggestions?: string[]
-  sources?: string[]
+  intent: string | null
+  outcome: string | null
+  answered_by: string | null
+  model: string | null
+  sources: { title: string; type: string }[] | null
+  first_token_ms: number | null
+  helpful: boolean | null
   created_at: string
 }
 
@@ -17,10 +18,11 @@ export interface Conversation {
   channel: 'web' | 'whatsapp'
   status: 'active' | 'resolved' | 'escalated' | 'closed'
   language: string
-  sentiment_score: number
   dominant_intent: string
   customer_name: string
   customer_phone: string
+  customer_email: string
+  is_sample: boolean
   message_count: number
   created_at: string
   updated_at: string
@@ -29,6 +31,9 @@ export interface Conversation {
 
 export interface FAQ {
   id: string
+  article: string
+  language: 'de' | 'en'
+  keywords: string
   question: string
   answer: string
   category: string
@@ -40,7 +45,7 @@ export interface FAQ {
 export interface KBDocument {
   id: string
   title: string
-  source_type: 'pdf' | 'text' | 'url' | 'faq'
+  source_type: 'pdf' | 'text'
   chunk_count: number
   is_indexed: boolean
   created_at: string
@@ -48,11 +53,17 @@ export interface KBDocument {
 
 export interface Handoff {
   id: string
+  reference: string
+  customer: string
+  contact: string
+  question: string
+  is_sample: boolean
+  deliveries: { channel: string; status: 'pending' | 'sent' | 'failed'; attempts: number; error: string }[]
   conversation_id: string
   reason: string
-  status: 'pending' | 'assigned' | 'resolved'
+  status: 'awaiting_contact' | 'pending' | 'assigned' | 'resolved'
   assigned_to: string | null
-  notes: string
+  notes: string | null
   external_ticket_id: string | null
   external_ticket_url: string | null
   helpdesk_provider: string | null
@@ -60,18 +71,33 @@ export interface Handoff {
   resolved_at: string | null
 }
 
-export interface Analytics {
-  total_conversations: number
-  active_conversations: number
-  resolved_conversations: number
-  escalated_conversations: number
-  avg_sentiment: number
-  total_messages: number
-  handoff_rate: number
-  top_intents: { intent: string; count: number }[]
-  conversations_by_day: { date: string; count: number }[]
-  channel_breakdown: Record<string, number>
+type Count = { name: string; count: number }
+
+export interface Metrics {
+  days: number
+  total: number
+  messages: number
+  solved: number
+  escalated: number
+  open: number
+  solve_rate: number | null
+  response_ms_p50: number | null
+  response_ms_p95: number | null
+  minutes_saved: number
+  minutes_per_ticket: number
+  ratings: { up: number; down: number }
+  by_day: { date: string; solved: number; escalated: number; open: number }[]
+  reasons: Count[]
+  topics: Count[]
+  channels: Count[]
+  languages: Count[]
+  answered_by: Count[]
+  unanswered: { question: string; count: number }[]
+  sample_conversations: number
+  llm: { provider: string; models: string[]; requests_today: number; daily_limit: number }
 }
+
+export interface AlertChannel { name: string; configured: boolean }
 
 export interface AdminUser {
   id: string
@@ -82,42 +108,16 @@ export interface AdminUser {
   created_at: string
 }
 
-export interface ChatResponse {
-  session_id: string
-  message: string
-  intent: string
-  confidence: number
-  requires_handoff: boolean
-  sentiment: string
-  language: string
-  suggestions: string[]
-  sources: string[]
-}
-
 export interface AppSettings {
   business_name: string
   business_hours_start: number
   business_hours_end: number
   business_timezone: string
-  confidence_threshold: number
-  ai_model: string
-  fast_ai_model: string
-  whatsapp_phone_id: string
-  whatsapp_verify_token: string
   alert_email: string
   rate_limit_per_minute: number
-  // Helpdesk
-  helpdesk_provider: string
-  zendesk_subdomain: string
-  zendesk_email: string
-  freshdesk_domain: string
 }
 
-export interface SettingsUpdate extends Partial<AppSettings> {
-  whatsapp_token?: string         // write-only
-  zendesk_api_token?: string      // write-only
-  freshdesk_api_key?: string      // write-only
-}
+export type SettingsUpdate = Partial<AppSettings>
 
 export interface AuditLog {
   id: string
