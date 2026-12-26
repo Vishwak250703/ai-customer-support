@@ -1,54 +1,40 @@
-# ── Stage 1: Build React frontend ─────────────────────────────────────────────
-FROM node:20-slim AS frontend-builder
-
-WORKDIR /build
+# ── Dashboard ─────────────────────────────────────────────────────────────────
+FROM node:22-slim AS dashboard
+WORKDIR /build/frontend
 COPY frontend/package*.json ./
-RUN npm ci --prefer-offline
-
+RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-
-# ── Stage 2: Python backend + built frontend ───────────────────────────────────
+# ── App ───────────────────────────────────────────────────────────────────────
 FROM python:3.11-slim
 
-# Non-root user required by HF Spaces (uid 1000)
-RUN useradd -m -u 1000 -s /bin/bash appuser
+# Semantic search is optional: it needs about 1 GB RAM.
+#   docker build --build-arg WITH_DENSE=true .   and run with RETRIEVAL_MODE=hybrid
+ARG WITH_DENSE=false
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ENVIRONMENT=production HF_HOME=/app/models FASTEMBED_CACHE_PATH=/app/models
 
+# Hugging Face Spaces runs containers as uid 1000
+RUN useradd -m -u 1000 app
 WORKDIR /app
 
-# System deps for fastembed (onnxruntime) and FAISS
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        gcc g++ libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt requirements-dense.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+ && if [ "$WITH_DENSE" = "true" ]; then pip install --no-cache-dir -r requirements-dense.txt; fi
 
-# Install Python deps (separate layer for cache efficiency)
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir -r requirements.txt
-
-# Copy backend source
 COPY app/ ./app/
-COPY data/ ./data/
+COPY shops/ ./shops/
 COPY scripts/ ./scripts/
+COPY --from=dashboard /build/static/ ./static/
 
-# Copy built frontend (vite outDir is '../static' relative to /build, so output is at /static)
-COPY --from=frontend-builder /static/ ./static/
+RUN if [ "$WITH_DENSE" = "true" ]; then python -c "from app.core.retrieval import DenseIndex; DenseIndex.embed(['warm up'])"; fi \
+ && mkdir -p data && chown -R app:app /app
+USER app
 
-# Pre-download the embedding model so the first request isn't slow
-RUN python -c "from fastembed import TextEmbedding; list(TextEmbedding('BAAI/bge-small-en-v1.5').embed(['warmup']))" 2>/dev/null || true
-
-# Create data dirs and set ownership
-RUN mkdir -p ./data/vector_store \
- && chown -R appuser:appuser /app
-
-USER appuser
-
-# HF Spaces requires port 7860
+# Render sets PORT; Hugging Face Spaces expects 7860
 EXPOSE 7860
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://localhost:{os.getenv(\"PORT\", \"7860\")}/health')"
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:7860/health')" || exit 1
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860", "--workers", "1", "--log-level", "info"]
+# One worker: SQLite and the in-memory rate limits belong to one process
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860} --proxy-headers --forwarded-allow-ips '*'"]

@@ -18,13 +18,10 @@ env/
 .mypy_cache/
 .ruff_cache/
 
-# Data (exclude generated, keep samples)
-data/support.db
-data/support.db-shm
-data/support.db-wal
-data/vector_store/
-!data/sample_faqs.json
+# Local database
+data/*
 !data/.gitkeep
+*.bundle
 
 # Node
 frontend/node_modules/

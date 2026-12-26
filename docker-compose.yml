@@ -1,70 +1,16 @@
-version: "3.9"
-
+# docker compose up --build   →  http://localhost:7860
+# Put your keys into .env first (see .env.example). It also starts without any key.
 services:
-  # ── Redis (optional — for persistent rate limiting across restarts) ──────────
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    command: redis-server --save 60 1 --loglevel warning
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  # ── Main app ─────────────────────────────────────────────────────────────────
   app:
     build: .
-    ports:
-      - "7860:7860"
-    depends_on:
-      redis:
-        condition: service_healthy
+    ports: ["7860:7860"]
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - SECRET_KEY=${SECRET_KEY:-dev-secret-change-in-production}
-      - BUSINESS_NAME=${BUSINESS_NAME:-My Business}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
-      # Redis — points to the local redis service
-      - REDIS_URL=redis://redis:6379
-      # WhatsApp (optional)
-      - WHATSAPP_TOKEN=${WHATSAPP_TOKEN:-}
-      - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-my_verify_token}
-      - WHATSAPP_PHONE_ID=${WHATSAPP_PHONE_ID:-}
-      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
-      # Email alerts (optional)
-      - SMTP_HOST=${SMTP_HOST:-}
-      - SMTP_PORT=${SMTP_PORT:-587}
-      - SMTP_USER=${SMTP_USER:-}
-      - SMTP_PASS=${SMTP_PASS:-}
-      - ALERT_EMAIL=${ALERT_EMAIL:-}
-      # Helpdesk integration (optional)
-      - HELPDESK_PROVIDER=${HELPDESK_PROVIDER:-}
-      - ZENDESK_SUBDOMAIN=${ZENDESK_SUBDOMAIN:-}
-      - ZENDESK_EMAIL=${ZENDESK_EMAIL:-}
-      - ZENDESK_API_TOKEN=${ZENDESK_API_TOKEN:-}
-      - FRESHDESK_DOMAIN=${FRESHDESK_DOMAIN:-}
-      - FRESHDESK_API_KEY=${FRESHDESK_API_KEY:-}
-      # GDPR
-      - DATA_RETENTION_DAYS=${DATA_RETENTION_DAYS:-365}
-      # Observability (optional)
-      - SENTRY_DSN=${SENTRY_DSN:-}
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
-      - DEBUG=${DEBUG:-false}
-    volumes:
-      - app_data:/app/data
+      DATABASE_URL: sqlite:///./data/helpdesk.db
+    volumes: ["app_data:/app/data"]
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:7860/health')"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
 
 volumes:
   app_data:
-    driver: local
