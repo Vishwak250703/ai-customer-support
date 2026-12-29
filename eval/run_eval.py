@@ -5,9 +5,11 @@ Runs the golden set through the real pipeline.
     python eval/run_eval.py --offline       # rules + FAQ only, no key, a few seconds
     python eval/run_eval.py --only f02,n03  # single cases
     python eval/run_eval.py --readme        # also copies the results table into README.md
+    python eval/run_eval.py --set eval/holdout_set.json   # another set, with its own results file
 
 Free Groq accounts have small limits per minute, so live runs pause between LLM calls
-(--pause, default 12 s). A live run needs about 45 LLM requests and takes about 10 minutes.
+(--pause, default 12 s). A live run needs about 50 LLM requests and takes about 10 minutes.
+It stops at the first case where no model could be reached, so it doesn't waste the daily quota.
 """
 import argparse
 import json
@@ -25,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 parser = argparse.ArgumentParser()
 parser.add_argument("--offline", action="store_true")
 parser.add_argument("--only", default="")
+parser.add_argument("--set", type=Path, default=ROOT / "eval" / "golden_set.json", metavar="PATH")
 parser.add_argument("--pause", type=float, default=12.0)
 parser.add_argument("--readme", action="store_true")
 parser.add_argument("--min-pass", type=float, default=0.0, help="exit code 1 below this pass rate (for CI)")
@@ -40,6 +43,7 @@ if args.offline:
 from app import database  # noqa: E402
 from app.core.engine import Turn, engine  # noqa: E402
 from app.core.language import detect  # noqa: E402
+from app.core.llm import LLMUnavailable  # noqa: E402
 from app.core.retrieval import knowledge  # noqa: E402
 from app.models.db_models import Handoff, Message  # noqa: E402
 from app.services import kb_service  # noqa: E402
@@ -61,6 +65,42 @@ def norm(text: str) -> str:
     return re.sub(r"(?<=\d) (?=[€%])", "", text)
 
 
+def contains(text: str, part: str) -> bool:
+    """A forbidden 4.90 must not match inside 14.90."""
+    start = r"(?<![\d.])" if part[:1].isdigit() else ""
+    end = r"(?!\.?\d)" if part[-1:].isdigit() else ""
+    return re.search(start + re.escape(part) + end, text) is not None
+
+
+def load_cases(path: Path) -> list:
+    """Checks the whole file first: a typo in case 60 must not cost 50 LLM requests."""
+    cases = json.loads(path.read_text(encoding="utf-8-sig"))
+    ids = [c.get("id") for c in cases]
+    for c in cases:
+        missing = [k for k in ("id", "type", "lang", "turns", "outcome") if not c.get(k)]
+        if missing or ids.count(c["id"]) > 1:
+            raise SystemExit(f"{path.name}, case {c.get('id')}: " + (f"missing {', '.join(missing)}" if missing else "duplicate id"))
+        c.setdefault("facts", [])
+        c.setdefault("forbid", [])
+    return cases
+
+
+def watch_outages() -> list:
+    """Collects requests that no model answered. A reply in the wrong format is not an outage: it's a result."""
+    outages, stream = [], engine.llm.stream
+
+    def watched(system, messages, skip=()):
+        try:
+            return stream(system, messages, skip=skip)
+        except LLMUnavailable as e:
+            if not skip and not str(e).endswith("empty answer"):
+                outages.append(str(e))
+            raise
+
+    engine.llm.stream = watched
+    return outages
+
+
 def judge(case: dict, answer: str, outcome: str, reason: str) -> list:
     problems, text = [], norm(answer)
     if outcome not in case["outcome"]:
@@ -71,7 +111,7 @@ def judge(case: dict, answer: str, outcome: str, reason: str) -> list:
         if not any(norm(o) in text for o in options):
             problems.append(f"missing {options}")
     for bad in case["forbid"]:
-        if norm(bad) in text:
+        if contains(text, norm(bad)):
             problems.append(f"contains forbidden '{bad}'")
     said = detect(answer)
     if said and said != case["lang"]:
@@ -119,7 +159,8 @@ def report(results: list, found: dict) -> str:
     passed = sum(not r["problems"] for r in results)
     lines = [f"**{passed} of {len(results)} cases passed ({passed / len(results):.0%})**: {mode}, {date.today().isoformat()}", "",
              "| What is tested | Passed | Rate |", "|---|---|---|"]
-    for kind, label in LABELS.items():
+    other = {r["case"]["type"]: r["case"]["type"] for r in results if r["case"]["type"] not in LABELS}
+    for kind, label in {**LABELS, **other}.items():
         rows = [r for r in results if r["case"]["type"] == kind]
         if rows:
             ok = sum(not r["problems"] for r in rows)
@@ -145,7 +186,7 @@ def report(results: list, found: dict) -> str:
 
 
 def main() -> int:
-    cases = json.loads((ROOT / "eval" / "golden_set.json").read_text(encoding="utf-8"))
+    cases = load_cases(args.set)
     if args.only:
         wanted = set(args.only.split(","))
         cases = [c for c in cases if c["id"] in wanted]
@@ -159,20 +200,22 @@ def main() -> int:
         kb_service.reindex(db)
         order_service.seed_demo_orders(db, get_shop().load_json("orders.json"))
 
-    results = []
+    results, outages = [], [] if args.offline else watch_outages()
     for case in cases:
         r = run_case(case)
+        if outages:
+            print(f"\nSTOPPED at {case['id']} after {len(results)} cases: no LLM answered. Rate limit or wrong key? "
+                  f"Nothing was saved.\n{outages[0]}")
+            return 2
         results.append(r)
         print(f"{'PASS' if not r['problems'] else 'FAIL'} {case['id']}  {'; '.join(r['problems'])}", flush=True)
 
     found = retrieval(cases)
     table = report(results, found)
     print("\n" + table)
-    without = [r["case"]["id"] for r in results if r["by"] == "faq_fallback" and not r["model"]]
-    if without and not args.offline:
-        print(f"\nWARNING: no LLM answered in {len(without)} cases ({', '.join(without)}). Rate limit or wrong key? "
-              "These results are not valid, nothing was saved.")
-        return 2
+    unusable = [r["case"]["id"] for r in results if r["by"] == "faq_fallback" and not r["model"]]
+    if unusable and not args.offline:
+        print("Model replied in the wrong format, customer got the fallback:", ", ".join(unusable))
     if found["misses"]:
         print("Retrieval misses:", ", ".join(found["misses"]))
     if args.only:
@@ -182,14 +225,19 @@ def main() -> int:
     details = "\n".join(
         f"- **{r['case']['id']}** ({r['case']['type']}, by {r['by']}): “{r['case']['turns'][-1]}” → {r['answer']}  \n  {'; '.join(r['problems'])}"
         for r in failed) or "None."
-    name = "results_offline.md" if args.offline else "results.md"
-    (ROOT / "eval" / name).write_text(f"# Eval results\n\n{table}\n\n## Failed cases\n\n{details}\n", encoding="utf-8")
+    # golden_set -> results.md, holdout_set -> results_holdout.md, plus _offline
+    name = args.set.stem.removesuffix("_set")
+    parts = ([] if name == "golden" else [name]) + (["offline"] if args.offline else [])
+    (ROOT / "eval" / ("_".join(["results", *parts]) + ".md")).write_text(
+        f"# Eval results\n\n{table}\n\n## Failed cases\n\n{details}\n", encoding="utf-8", newline="\n")
     if args.readme:
-        tag = "OFFLINE" if args.offline else "LIVE"
+        tag = "_".join(parts).upper() or "LIVE"
         readme = ROOT / "README.md"
         text = readme.read_text(encoding="utf-8")
-        text = re.sub(rf"(<!-- EVAL:{tag} -->\n).*?(\n<!-- /EVAL:{tag} -->)", lambda m: m.group(1) + table + m.group(2), text, flags=re.S)
-        readme.write_text(text, encoding="utf-8")
+        text, n = re.subn(rf"(<!-- EVAL:{tag} -->\n).*?(<!-- /EVAL:{tag} -->)", lambda m: f"{m.group(1)}{table}\n{m.group(2)}", text, flags=re.S)
+        if not n:
+            print(f"README.md has no EVAL:{tag} section, the table was not copied.")
+        readme.write_text(text, encoding="utf-8", newline="\n")
     rate = 1 - len(failed) / len(results)
     return 1 if rate < args.min_pass else 0
 

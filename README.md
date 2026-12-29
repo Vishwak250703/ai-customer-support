@@ -96,9 +96,32 @@ At most one LLM request per message, or two if the first model breaks the output
 | Answered without any LLM request | 20/73 | 27% |
 <!-- /EVAL:LIVE -->
 
+### Holdout set
+
+[`eval/holdout_set.json`](eval/holdout_set.json) was written by someone else, and the prompt was never tuned on it. The golden set shows whether known problems stay fixed; this one shows how the bot does on questions it hasn't seen.
+
+<!-- EVAL:HOLDOUT -->
+_Not run yet: `python eval/run_eval.py --set eval/holdout_set.json --readme`_
+<!-- /EVAL:HOLDOUT -->
+
 ### Without LLM (what customers get during an outage)
 
 <!-- EVAL:OFFLINE -->
+**50 of 73 cases passed (68%)**: offline: rules + FAQ, no LLM, 2026-12-29
+
+| What is tested | Passed | Rate |
+|---|---|---|
+| FAQ answers correct | 17/34 | 50% |
+| Order lookups correct | 6/7 | 86% |
+| Order data protected | 4/4 | 100% |
+| Escalated when a human is needed | 11/11 | 100% |
+| Handed over instead of guessing | 6/6 | 100% |
+| Refused (off-topic, manipulation) | 3/7 | 43% |
+| No false alarms | 3/4 | 75% |
+| Escalation recall (needed a human, got one) | 17/17 | 100% |
+| Escalation precision (got a human, needed one) | 17/38 | 45% |
+| Retrieval: right article first / in top 5 / given to the model | 34 questions | 82% / 91% / 100% |
+| Answered without any LLM request | 73/73 | 100% |
 <!-- /EVAL:OFFLINE -->
 
 Without the LLM the bot is careful on purpose: it only sends a stored answer when the search is sure, and hands over the rest. That's why FAQ answers and escalation precision are low here, while emergencies and order privacy stay at 100%. (The one failed order case is a refund question, which needs the LLM.) It also can't tell off-topic questions from real ones, so it hands those over too.
@@ -171,10 +194,11 @@ Optional: `data-lang="de"`, `data-accent="#0a5c8a"`, `data-position="left"`, `da
 ## Tests
 
 ```powershell
-pytest -q                                  # 186 tests, offline, about 15 seconds
+pytest -q                                  # 225 tests, offline
 ruff check .
 python eval/run_eval.py --offline          # no key needed
 python eval/run_eval.py --readme           # with LLM, about 10 minutes on Groq's free tier
+python eval/run_eval.py --set eval/holdout_set.json --readme
 ```
 
 The LLM is replaced by a fake that speaks Groq's and Anthropic's real streaming protocol, so parsing, fallback and rate limits are tested too. CI also builds the image and asks it a question with 512 MB of memory.

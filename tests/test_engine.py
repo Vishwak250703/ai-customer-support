@@ -7,6 +7,7 @@ from app.config import Settings
 from app.core import grounding, prompts
 from app.core.engine import engine
 from app.core.llm import LLMClient, LLMUnavailable
+from app.core.retrieval import knowledge
 
 Q = "Was zahle ich für den Versand nach Wien?"
 
@@ -35,6 +36,17 @@ def test_invented_price_is_never_sent(chat, llm):
     assert "2,50" not in sent
     assert events[-2]["type"] == "replace" and "4,90 €" in events[-2]["text"]
     assert chat.conv.messages[-1].answered_by == "faq_fallback"
+
+
+def test_keywords_reach_the_model_but_are_not_facts(chat, llm, monkeypatch):
+    """The shop may not offer what a keyword names, so a price in one must not pass the fact check."""
+    article = next(h.entry for h in knowledge.all_in("de", limit=500) if h.entry.article == "shipping-cost")
+    monkeypatch.setattr(article, "keywords", "Versandkosten, Porto, Pauschale 3,33 €")
+    llm.say("ANSWER: A1\nDie Pauschale kostet 3,33 €.")
+    result = chat("Wie teuer sind die Versandkosten so ungefähr?")
+    system = llm.prompts[0]["messages"][0]["content"]
+    assert "\nSearch terms (not facts): Versandkosten, Porto, Pauschale 3,33 €" in system
+    assert "3,33" not in result["message"] and "4,90 €" in result["message"]
 
 
 def test_invented_contact_is_never_sent(chat, llm):

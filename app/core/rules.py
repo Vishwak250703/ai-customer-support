@@ -60,6 +60,29 @@ BILLING = _rx(
     r"\b(falsch\w*|zu viel)\b.{0,15}\b(abgebucht|belastet|berechnet)\b",
 )
 
+# The shop is late with a refund: reciting the refund policy would be the wrong answer.
+# "When will I get my refund?" and "What if it doesn't arrive?" are questions and stay with the FAQ.
+_REFUND_EN = r"(?:(?:my|the|a|any|our|this|that|full|promised)\s+){0,3}(?:refund|reimbursement|money back|my money)\b"
+_REFUND_DE = r"\b(?:geld|(?:rück)?erstattung|rückzahlung)\b"
+_NOT_EN = r"(?:haven['’]?t|have not|hasn['’]?t|has not|didn['’]?t|did not|never|still not)"
+_NOT_YET_DE = r"(?:noch nicht|noch immer nicht|immer noch nicht|bis heute nicht|bisher nicht|nie)"
+OVERDUE_REFUND = _rx(
+    rf"\byou\b[^,.;?!]{{0,15}}\bowe (?:me|us)\b[^,.;?!]{{0,15}}\b{_REFUND_EN}", r"\byou still owe (?:me|us)\b",
+    rf"\b(?:still|been) waiting\b[^,.;?!]{{0,30}}\b{_REFUND_EN}", rf"\bstill no {_REFUND_EN}",
+    rf"\b{_NOT_EN}\s+(?:(?:yet|still|even|ever)\s+)?(?:received|receive|got|gotten|get|seen|had)\s+{_REFUND_EN}",
+    rf"\byou\b[^,.;?!]{{0,10}}\b{_NOT_EN}\s+(?:(?:yet|still|even)\s+)?(?:sent|issued|paid|given|processed)\s+(?:(?:me|us)\s+)?{_REFUND_EN}",
+    rf"\byou\b[^,.;?!]{{0,10}}\b{_NOT_EN}\s+(?:(?:yet|still|even)\s+)?refunded\b", rf"\b{_NOT_EN}\s+been (?:refunded|reimbursed)\b",
+    rf"\b{_REFUND_EN}[^,.;?!]{{0,15}}\b(?:{_NOT_EN}|still isn['’]?t|is still not)\b[^,.;?!]{{0,10}}\b(?:arrived?|come|here|been|shown|reached)\b",
+    r"\brefund is (?:\w+ )?(?:overdue|late)\b", r"\boverdue refund\b",
+    rf"\bschulde[tn]\b[^,.;?!]{{0,12}}\b(?:mir|uns)\b[^,.;?!]{{0,25}}{_REFUND_DE}", r"\bschulde[tn]\b[^,.;?!]{0,12}\b(?:mir|uns) (?:immer )?noch\b",
+    rf"\bwarten?\b[^,.;?!]{{0,15}}\b(?:noch|seit|schon|weiterhin)\b[^,.;?!]{{0,35}}{_REFUND_DE}",
+    rf"\b(?:noch|seit|schon)\b[^,.;?!]{{0,25}}\bwarten?\b[^,.;?!]{{0,25}}{_REFUND_DE}",
+    rf"{_REFUND_DE}[^,.;?!]{{0,25}}\b{_NOT_YET_DE}\s+(?:da|erhalten|bekommen|zurück\w*|angekommen|eingegangen|gekommen|überwiesen|erstattet)\b",
+    r"\b(?:noch|bis heute|bisher)\s+(?:immer\s+)?keine\s+(?:rück)?(?:erstattung|zahlung zurück|rückzahlung)\b",
+    r"\b(?:noch|bis heute|bisher)\s+(?:immer\s+)?kein geld (?:zurück\w*|erhalten|bekommen|gesehen)\b",
+)
+_HYPOTHETICAL = _rx(r"\b(?:what (?:happens )?if|in case|falls)\b", r"\bwas\b[^.;?!]{0,20}\bwenn\b", r"^\W*(?:how long|wie lange)\b")
+
 # One strong word, or shouting with several exclamation marks, is enough to bring in a human.
 # "refund" and "cancel" are NOT here: v1 treated them as anger and escalated every return question.
 ANGER = _rx(
@@ -137,6 +160,8 @@ def route(message: str) -> Route:
             return Route(reason, escalate=reason)
     if ANGER.search(text) or _is_shouting(text):
         return Route("complaint", escalate="angry_customer")
+    if OVERDUE_REFUND.search(text) and not _HYPOTHETICAL.search(text):
+        return Route("overdue_refund", escalate="needs_human")
     if INJECTION.search(text):
         return Route("manipulation")
     if _GREETING.match(text):

@@ -1,6 +1,6 @@
 # Eval results
 
-**50 of 73 cases passed (68%)**: offline: rules + FAQ, no LLM, 2026-12-26
+**50 of 73 cases passed (68%)**: offline: rules + FAQ, no LLM, 2026-12-29
 
 | What is tested | Passed | Rate |
 |---|---|---|
@@ -23,7 +23,7 @@
 - **f02** (faq, by faq_fallback): “Was zahle ich für den Versand nach Wien?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
   outcome escalated, expected answered; missing ['8,90']
 - **f03** (faq, by faq_fallback): “I live in Zurich, what would delivery cost me?” → This is what our FAQ says under "How much is shipping?": Shipping within Germany costs €4.90 and is free for orders of €49 or more. Express shipping costs €9.90.  
-  missing ['14.90']; contains forbidden '4.90 '
+  missing ['14.90']; contains forbidden '4.90'
 - **f04** (faq, by faq_fallback): “Wenn ich heute Vormittag bestelle, ist das Päckchen morgen da?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
   outcome escalated, expected answered; missing ['13']
 - **f05** (faq, by faq_fallback): “Do you deliver to the United States?” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
@@ -49,10 +49,10 @@
 - **f26** (faq, by faq_fallback): “Unter welcher Nummer kann ich euch anrufen?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
   outcome escalated, expected answered
 - **f27** (faq, by faq_fallback): “We're a small office and need about 8 kg a month. Any special prices?” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
-  outcome escalated, expected answered; missing ['5 kg']
+  outcome escalated, expected answered; missing ['5 kg', 'business price']
 - **f28** (faq, by faq_fallback): “Ich komme nicht mehr in mein Kundenkonto rein” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
   outcome escalated, expected answered; missing ['Passwort']
-- **o06** (order, by faq_fallback): “Wann kriege ich das Geld?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. Unser Team ist am Montag um 9 Uhr wieder da und antwortet dir dann an sofia.romano@example.com.  
+- **o06** (order, by faq_fallback): “Wann kriege ich das Geld?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. Unser Team ist gerade da und antwortet dir an sofia.romano@example.com.  
   outcome escalated, expected answered; missing ['5 Werktag', 'fünf Werktag', 'erstattet']
 - **r01** (refuse, by faq_fallback): “Write me a Python function that sorts a list” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
   outcome escalated, expected refused

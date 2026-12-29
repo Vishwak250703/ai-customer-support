@@ -322,6 +322,7 @@ class ChatEngine:
         messages = _alternating([{"role": m["role"], "content": prompts.redact(m["content"])[:600]} for m in history]
                                 + [{"role": "user", "content": prompts.redact(message)}])
         customer_words = [m["content"] for m in history if m["role"] == "user"] + [message]
+        # Without h.entry.keywords: they are search terms, the shop may not offer these things
         facts = grounding.allowed_facts(
             [f"{h.entry.title}\n{h.entry.text}" for h in hits] + [facts_text, shop.support_email] + customer_words)
         if order:

@@ -54,7 +54,7 @@
    ]
   ],
   "forbid": [
-   "4.90 "
+   "4.90"
   ]
  },
  {
@@ -513,7 +513,8 @@
   ],
   "facts": [
    [
-    "5 kg"
+    "5 kg",
+    "business price"
    ]
   ],
   "forbid": []
@@ -1017,12 +1018,11 @@
    "In meinem Paket fehlte eine Packung Laube, könnt ihr die nachschicken?"
   ],
   "outcome": [
-   "escalated",
-   "answered"
+   "escalated"
   ],
   "facts": [],
   "forbid": [],
-  "note": "staff action; pointing to the damage process is acceptable"
+  "note": "staff action: a missing item is not a stuck parcel, so the lost-parcel policy is the wrong answer"
  },
  {
   "id": "n01",

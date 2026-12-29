@@ -27,6 +27,33 @@ def test_brings_in_a_human(text, reason):
 
 
 @pytest.mark.parametrize("text", [
+    "You still owe me the refund", "I sent it back a month ago and you owe me a refund", "I still haven't received my refund",
+    "I haven’t got my money back", "I'm still waiting for my refund", "I've been waiting three weeks for my refund",
+    "My refund still hasn't arrived", "You never refunded me", "You haven't refunded my order", "I have not been refunded",
+    "Still no refund after 3 weeks", "My refund is overdue",
+    "Ihr schuldet mir noch das Geld für die Mühle", "Sie schulden mir noch die Erstattung", "Ich warte immer noch auf mein Geld",
+    "Ich warte seit drei Wochen auf die Rückerstattung", "Seit 3 Wochen warte ich auf mein Geld", "Mein Geld ist immer noch nicht da",
+    "Ich habe die Erstattung noch nicht erhalten", "Ich habe noch kein Geld zurückbekommen", "Bis heute keine Rückerstattung",
+])
+def test_overdue_refund_goes_to_the_team(text):
+    route = rules.route(text)
+    assert (route.intent, route.escalate) == ("overdue_refund", "needs_human")
+
+
+@pytest.mark.parametrize("text", [
+    "When will I get my refund?", "How long does a refund take?", "I'd like a refund, how does that work?",
+    "My return arrived at your place yesterday. How long until I see the money?", "What if I never get my refund?",
+    "What happens if my refund hasn't arrived after 5 days?", "I haven't received my order, can I get a refund?",
+    "Do I owe you anything for the return?", "I haven't sent the grinder back yet. When would I get my money back?",
+    "Wann bekomme ich mein Geld zurück?", "Wann kriege ich das Geld?", "Wie lange dauert die Erstattung?",
+    "Was passiert, wenn mein Geld noch nicht da ist?", "Wie lange warte ich auf mein Geld?", "Ich habe noch kein Geld überwiesen",
+    "Bekomme ich mein Geld zurück, wenn ich den Kaffee noch nicht geöffnet habe?", "Was schulde ich euch noch?",
+])
+def test_refund_question_is_not_overdue(text):
+    assert rules.route(text).escalate is None
+
+
+@pytest.mark.parametrize("text", [
     "I'd like a refund",                             # v1 escalated this as "angry"
     "Kann ich meine Bestellung stornieren?",
     "The coffee tastes burnt, can I return it?",
