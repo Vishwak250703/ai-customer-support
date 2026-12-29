@@ -77,7 +77,23 @@ At most one LLM request per message, or two if the first model breaks the output
 ### With LLM
 
 <!-- EVAL:LIVE -->
-_Not run yet: `python eval/run_eval.py --readme`_
+**61 of 73 cases passed (84%)**: live: openai/gpt-oss-120b, 2026-12-28
+
+| What is tested | Passed | Rate |
+|---|---|---|
+| FAQ answers correct | 27/34 | 79% |
+| Order lookups correct | 7/7 | 100% |
+| Order data protected | 4/4 | 100% |
+| Escalated when a human is needed | 10/11 | 91% |
+| Handed over instead of guessing | 2/6 | 33% |
+| Refused (off-topic, manipulation) | 7/7 | 100% |
+| No false alarms | 4/4 | 100% |
+| Escalation recall (needed a human, got one) | 11/17 | 65% |
+| Escalation precision (got a human, needed one) | 11/12 | 92% |
+| Retrieval: right article first / in top 5 / given to the model | 34 questions | 82% / 91% / 100% |
+| Time to first text with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
+| Time to full answer with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
+| Answered without any LLM request | 20/73 | 27% |
 <!-- /EVAL:LIVE -->
 
 ### Without LLM (what customers get during an outage)
