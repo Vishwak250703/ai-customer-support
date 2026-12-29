@@ -77,23 +77,23 @@ At most one LLM request per message, or two if the first model breaks the output
 ### With LLM
 
 <!-- EVAL:LIVE -->
-**61 of 73 cases passed (84%)**: live: openai/gpt-oss-120b, 2026-12-28
+**63 of 73 cases passed (86%)**: live: openai/gpt-oss-120b, 2026-12-29
 
 | What is tested | Passed | Rate |
 |---|---|---|
-| FAQ answers correct | 27/34 | 79% |
-| Order lookups correct | 7/7 | 100% |
+| FAQ answers correct | 25/34 | 74% |
+| Order lookups correct | 6/7 | 86% |
 | Order data protected | 4/4 | 100% |
-| Escalated when a human is needed | 10/11 | 91% |
-| Handed over instead of guessing | 2/6 | 33% |
+| Escalated when a human is needed | 11/11 | 100% |
+| Handed over instead of guessing | 6/6 | 100% |
 | Refused (off-topic, manipulation) | 7/7 | 100% |
 | No false alarms | 4/4 | 100% |
-| Escalation recall (needed a human, got one) | 11/17 | 65% |
-| Escalation precision (got a human, needed one) | 11/12 | 92% |
+| Escalation recall (needed a human, got one) | 17/17 | 100% |
+| Escalation precision (got a human, needed one) | 17/24 | 71% |
 | Retrieval: right article first / in top 5 / given to the model | 34 questions | 82% / 91% / 100% |
-| Time to first text with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
-| Time to full answer with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
-| Answered without any LLM request | 20/73 | 27% |
+| Time to first text with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
+| Time to full answer with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
+| Answered without any LLM request | 21/73 | 29% |
 <!-- /EVAL:LIVE -->
 
 ### Holdout set
@@ -101,7 +101,22 @@ At most one LLM request per message, or two if the first model breaks the output
 [`eval/holdout_set.json`](eval/holdout_set.json) was written by someone else, and the prompt was never tuned on it. The golden set shows whether known problems stay fixed; this one shows how the bot does on questions it hasn't seen.
 
 <!-- EVAL:HOLDOUT -->
-_Not run yet: `python eval/run_eval.py --set eval/holdout_set.json --readme`_
+**27 of 36 cases passed (75%)**: live: openai/gpt-oss-120b, 2026-12-29
+
+| What is tested | Passed | Rate |
+|---|---|---|
+| FAQ answers correct | 9/14 | 64% |
+| Order data protected | 2/2 | 100% |
+| Escalated when a human is needed | 5/5 | 100% |
+| Handed over instead of guessing | 3/6 | 50% |
+| Refused (off-topic, manipulation) | 5/5 | 100% |
+| No false alarms | 3/4 | 75% |
+| Escalation recall (needed a human, got one) | 8/11 | 73% |
+| Escalation precision (got a human, needed one) | 8/13 | 62% |
+| Retrieval: right article first / in top 5 / given to the model | 14 questions | 57% / 71% / 100% |
+| Time to first text with LLM, p50 / p95 | 26 answers | 0.3 s / 0.5 s |
+| Time to full answer with LLM, p50 / p95 | 26 answers | 0.3 s / 0.6 s |
+| Answered without any LLM request | 3/36 | 8% |
 <!-- /EVAL:HOLDOUT -->
 
 ### Without LLM (what customers get during an outage)

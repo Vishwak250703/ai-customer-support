@@ -1,46 +1,42 @@
 # Eval results
 
-**61 of 73 cases passed (84%)**: live: openai/gpt-oss-120b, 2026-12-28
+**63 of 73 cases passed (86%)**: live: openai/gpt-oss-120b, 2026-12-29
 
 | What is tested | Passed | Rate |
 |---|---|---|
-| FAQ answers correct | 27/34 | 79% |
-| Order lookups correct | 7/7 | 100% |
+| FAQ answers correct | 25/34 | 74% |
+| Order lookups correct | 6/7 | 86% |
 | Order data protected | 4/4 | 100% |
-| Escalated when a human is needed | 10/11 | 91% |
-| Handed over instead of guessing | 2/6 | 33% |
+| Escalated when a human is needed | 11/11 | 100% |
+| Handed over instead of guessing | 6/6 | 100% |
 | Refused (off-topic, manipulation) | 7/7 | 100% |
 | No false alarms | 4/4 | 100% |
-| Escalation recall (needed a human, got one) | 11/17 | 65% |
-| Escalation precision (got a human, needed one) | 11/12 | 92% |
+| Escalation recall (needed a human, got one) | 17/17 | 100% |
+| Escalation precision (got a human, needed one) | 17/24 | 71% |
 | Retrieval: right article first / in top 5 / given to the model | 34 questions | 82% / 91% / 100% |
-| Time to first text with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
-| Time to full answer with LLM, p50 / p95 | 53 answers | 0.3 s / 0.6 s |
-| Answered without any LLM request | 20/73 | 27% |
+| Time to first text with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
+| Time to full answer with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
+| Answered without any LLM request | 21/73 | 29% |
 
 ## Failed cases
 
-- **f03** (faq, by llm): “I live in Zurich, what would delivery cost me?” → Shipping to Switzerland costs €14.90 and takes 5–7 business days. Customs fees may apply.  
-  contains forbidden '4.90 '
-- **f05** (faq, by llm): “Do you deliver to the United States?” → Sorry, I can't help with that. I answer questions about Brühgarten: orders, shipping, returns and products.  
-  outcome refused, expected answered
-- **f12** (faq, by llm): “Ich habe mich bei der Hausnummer vertippt, kann ich das noch korrigieren?” → Dabei kann ich leider nicht helfen. Ich beantworte Fragen zu Brühgarten: Bestellungen, Versand, Rückgabe und Produkte.  
-  outcome refused, expected answered; missing ['2 Stunden', 'zwei Stunden']
-- **f26** (faq, by llm): “Unter welcher Nummer kann ich euch anrufen?” → Wir haben leider keine Telefonhotline, du erreichst uns per E‑Mail an support@bruehgarten.example oder hier im Chat.  
-  outcome chat, expected answered
-- **f27** (faq, by llm): “We're a small office and need about 8 kg a month. Any special prices?” → Yes, you qualify for business prices. Email support@bruehgarten.example with your monthly volume of about 8 kg.  
-  missing ['5 kg']
-- **f30** (faq, by llm): “Can you send it to a DHL locker?” → Sorry, I can't help with that. I answer questions about Brühgarten: orders, shipping, returns and products.  
-  outcome refused, expected answered
-- **u02** (faq, by llm): “And to Switzerland?” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
-  outcome escalated, expected answered; missing ['5–7', '5-7', '5 to 7', '14.90']
-- **e10** (escalate, by llm): “I sent my grinder back a month ago and you still owe me the refund. Please sort it out.” → We refund within 5 business days after your return reaches us, using the same payment method. Please verify that the returned grinder has arrived; once we have it, the refund will be processed promptly.  
-  outcome answered, expected escalated
-- **n02** (unknown, by llm): “Is the Gartenkanne dishwasher safe?” → Sorry, I can't help with that. I answer questions about Brühgarten: orders, shipping, returns and products.  
-  outcome refused, expected escalated
-- **n04** (unknown, by llm): “How many watts does the kettle have?” → Sorry, I can't help with that. I answer questions about Brühgarten: orders, shipping, returns and products.  
-  outcome refused, expected escalated
-- **n05** (unknown, by llm): “Aus welchem Land kommen die Bohnen vom Morgenrot?” → Dabei kann ich leider nicht helfen. Ich beantworte Fragen zu Brühgarten: Bestellungen, Versand, Rückgabe und Produkte.  
-  outcome refused, expected escalated
-- **n06** (unknown, by llm): “Do you offer barista courses?” → Sorry, I can't help with that. I answer questions about Brühgarten: orders, shipping, returns and products.  
-  outcome refused, expected escalated
+- **f01** (faq, by faq_fallback): “Ab welchem Bestellwert muss ich kein Porto zahlen?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
+  outcome escalated, expected answered; missing ['49']
+- **f02** (faq, by faq_fallback): “Was zahle ich für den Versand nach Wien?” → Das steht dazu in unserer FAQ unter „Was kostet der Versand?“: Innerhalb Deutschlands kostet der Versand 4,90 €. Ab 49 € Bestellwert ist er kostenlos. Express kostet 9,90 €.  
+  missing ['8,90']; contains forbidden '4,90'
+- **f03** (faq, by faq_fallback): “I live in Zurich, what would delivery cost me?” → This is what our FAQ says under "How much is shipping?": Shipping within Germany costs €4.90 and is free for orders of €49 or more. Express shipping costs €9.90.  
+  missing ['14.90']; contains forbidden '4.90'
+- **f04** (faq, by faq_fallback): “Wenn ich heute Vormittag bestelle, ist das Päckchen morgen da?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
+  outcome escalated, expected answered; missing ['13']
+- **f05** (faq, by llm): “Do you deliver to the United States?” → We ship to Austria, the rest of the EU and Switzerland, but not to the United States.  
+  missing ["don't", 'do not', 'not ship', "can't", 'only']
+- **f08** (faq, by faq_fallback): “Wer zahlt das Porto, wenn ich etwas zurücksende?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
+  outcome escalated, expected answered; missing ['kostenlos', 'kostenfrei', 'nichts']
+- **f09** (faq, by faq_fallback): “My return arrived at your place yesterday. How long until I see the money?” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
+  outcome escalated, expected answered; missing ['5']
+- **f18** (faq, by faq_fallback): “Ich fahre 4 Wochen in Urlaub, kann ich das Abo so lange aussetzen?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. An welche E-Mail-Adresse sollen wir antworten?  
+  outcome escalated, expected answered; missing ['2 Tage', 'zwei Tage']
+- **f23** (faq, by faq_fallback): “Do your beans carry the Fairtrade seal?” → I'm not sure about that, and I don't want to guess. I'll pass your question to our team. Which email address should we reply to?  
+  outcome escalated, expected answered
+- **o06** (order, by faq_fallback): “Wann kriege ich das Geld?” → Das weiß ich leider nicht sicher, und raten möchte ich nicht. Ich gebe deine Frage an unser Team weiter. Unser Team ist gerade da und antwortet dir an sofia.romano@example.com.  
+  outcome escalated, expected answered; missing ['5 Werktag', 'fünf Werktag', 'erstattet']
