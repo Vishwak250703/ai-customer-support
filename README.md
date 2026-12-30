@@ -50,8 +50,8 @@ flowchart TD
     R -- order status --> O[Order lookup<br/>number + email must match] --> T[Reply written by code]
     R -- question --> F{FAQ title<br/>or cached?}
     F -- yes --> D[Stored answer]
-    F -- no --> S[Search: BM25 + character n-grams<br/>+ articles on the same topic]
-    S --> M[LLM: decision line first, then text]
+    F -- no --> S[Search: BM25 + character n-grams<br/>+ articles on the same topic<br/>+ titles of all others]
+    S --> M[LLM: decision and sources first, then text]
     M -- NO_ANSWER / ESCALATE --> H[Handoff]
     M -- OUT_OF_SCOPE --> X
     M -- ANSWER --> G{Fact check<br/>per sentence}
@@ -96,9 +96,18 @@ At most one LLM request per message, or two if the first model breaks the output
 | Answered without any LLM request | 21/73 | 29% |
 <!-- /EVAL:LIVE -->
 
-### Holdout set
+### Unseen questions
 
-[`eval/holdout_set.json`](eval/holdout_set.json) was written by someone else, and the prompt was never tuned on it. The golden set shows whether known problems stay fixed; this one shows how the bot does on questions it hasn't seen.
+The golden set shows whether known problems stay fixed. The holdout sets show how the bot does on questions it hasn't seen. They were written separately with AI help, and each one counts as unseen only once: as soon as a failure in it influences the code, it becomes a regression set.
+
+**Holdout 2**, written after the format fix below:
+
+<!-- EVAL:HOLDOUT_2 -->
+_Not run yet: `python eval/run_eval.py --set eval/holdout_2_set.json --readme`_
+<!-- /EVAL:HOLDOUT_2 -->
+
+<details>
+<summary><b>Holdout 1</b>, before the format fix (now a regression set)</summary>
 
 <!-- EVAL:HOLDOUT -->
 **27 of 36 cases passed (75%)**: live: openai/gpt-oss-120b, 2026-12-29
@@ -118,6 +127,8 @@ At most one LLM request per message, or two if the first model breaks the output
 | Time to full answer with LLM, p50 / p95 | 26 answers | 0.3 s / 0.6 s |
 | Answered without any LLM request | 3/36 | 8% |
 <!-- /EVAL:HOLDOUT -->
+
+</details>
 
 ### Without LLM (what customers get during an outage)
 
@@ -142,6 +153,8 @@ At most one LLM request per message, or two if the first model breaks the output
 Without the LLM the bot is careful on purpose: it only sends a stored answer when the search is sure, and hands over the rest. That's why FAQ answers and escalation precision are low here, while emergencies and order privacy stay at 100%. (The one failed order case is a refund question, which needs the LLM.) It also can't tell off-topic questions from real ones, so it hands those over too.
 
 **What the eval found while building this**
+- After a prompt change the total rose from 61 to 63 of 73, which looked like progress. In fact, 30 of 85 LLM replies were unusable and customers got the fallback. The format instruction had moved far from the end of the prompt, and the parser threw away replies written on the decision line. Now Groq enforces the format with a JSON schema, and the table above counts unusable replies.
+- A customer with a dented kettle got the normal return policy and an invented form, because search never found the damage article. Now the model also sees the titles of all other articles. If it picks one, the customer gets the stored text word for word.
 - "What do I pay for shipping to Vienna?" shares no word with the article about Austria, so search missed it. Now the other articles on the same topic go to the model too, and the right article reaches it in all 34 FAQ questions (91% before).
 - "What's the status of **the** order?" wasn't recognised as an order question, only "**my** order" was. A stranger's lookup ended in a ticket instead of an identity check.
 - In FAQ-only mode, the nearest article was sometimes the wrong one. The reply now names the FAQ question it answers, and the threshold went up.
@@ -154,7 +167,8 @@ With 73 cases, one case is worth 1.4 points. The set was written by the develope
 |---|---|---|
 | Rules before the LLM | The LLM classifies everything | "My kettle gave me a shock" must reach a person even if the LLM is down. Rules are free, instant and testable. Price: wordings nobody thought of slip through, so the LLM can also escalate |
 | Code answers order questions | LLM with a tool call | Nothing to hallucinate, no request used. The LLM sees the verified order only for follow-up questions like "Can I still cancel it?" |
-| The LLM writes its decision first, then the text | JSON output | JSON can't be streamed usefully. With a decision line, refusals and handoffs are caught before any text is shown |
+| Enforced JSON on Groq | Streaming text | A model can't skip its decision or its sources. Groq can't stream this, but complete answers take well under a second. Providers without enforced JSON stream a decision line, then the text |
+| The model sees all FAQ titles, but only the best articles in full | Send the whole FAQ | Covers words that search misses for about 250 extra tokens. The whole FAQ would use up the free daily token limit much faster |
 | Fact check on numbers and addresses only | A second LLM as judge | Catches the most expensive mistakes without extra cost or delay. It does **not** catch a wrong paraphrase, or numbers written as words |
 | Keyword search by default | Embeddings | 29 articles don't need a vector database, and the free host has 512 MB. Price: weaker on synonyms, partly solved by sending related articles. Hybrid mode is there for bigger knowledge bases |
 | One deployment per client | One app for all clients | Client data can't mix, and deleting a client means deleting one app. Price: more deployments to update |
@@ -209,11 +223,11 @@ Optional: `data-lang="de"`, `data-accent="#0a5c8a"`, `data-position="left"`, `da
 ## Tests
 
 ```powershell
-pytest -q                                  # 225 tests, offline
+pytest -q                                  # 235 tests, offline
 ruff check .
 python eval/run_eval.py --offline          # no key needed
 python eval/run_eval.py --readme           # with LLM, about 10 minutes on Groq's free tier
-python eval/run_eval.py --set eval/holdout_set.json --readme
+python eval/run_eval.py --set eval/holdout_2_set.json --readme
 ```
 
 The LLM is replaced by a fake that speaks Groq's and Anthropic's real streaming protocol, so parsing, fallback and rate limits are tested too. CI also builds the image and asks it a question with 512 MB of memory.

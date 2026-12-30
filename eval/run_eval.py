@@ -93,7 +93,7 @@ def watch_outages() -> list:
         try:
             return stream(system, messages, skip=skip)
         except LLMUnavailable as e:
-            if not skip and not str(e).endswith("empty answer"):
+            if not skip and not re.search(r"empty answer$|invalid JSON|json_validate_failed", str(e)):
                 outages.append(str(e))
             raise
 
@@ -181,6 +181,10 @@ def report(results: list, found: dict) -> str:
         first, total = [r["first_ms"] for r in llm], [r["total_ms"] for r in llm]
         lines.append(f"| Time to first text with LLM, p50 / p95 | {len(llm)} answers | {percentile(first, .5) / 1000:.1f} s / {percentile(first, .95) / 1000:.1f} s |")
         lines.append(f"| Time to full answer with LLM, p50 / p95 | {len(llm)} answers | {percentile(total, .5) / 1000:.1f} s / {percentile(total, .95) / 1000:.1f} s |")
+    if llm:
+        asked = [r for r in results if r["llm"]]
+        bad = [r for r in asked if r["by"] == "faq_fallback" and not r["model"]]
+        lines.append(f"| Unusable LLM replies (customer got the fallback) | {len(bad)}/{len(asked)} | {len(bad) / len(asked):.0%} |")
     lines.append(f"| Answered without any LLM request | {len(code)}/{len(results)} | {len(code) / len(results):.0%} |")
     return "\n".join(lines)
 
