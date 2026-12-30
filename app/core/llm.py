@@ -45,6 +45,8 @@ REPLY_SCHEMA = {
     "additionalProperties": False,
 }
 
+_SOURCE_ID = re.compile(r"\W*(A\d+|ORDER)\b")
+
 
 class LLMUnavailable(Exception):
     """No model could answer. The engine then answers from the FAQ without an LLM."""
@@ -191,7 +193,9 @@ class LLMClient:
             decision, sources, reply = data["decision"], data["sources"], data["reply"]
         except (ValueError, KeyError, TypeError):
             raise ModelError(f"invalid JSON (finish_reason {choice.get('finish_reason')}): {content[:80]!r}") from None
-        yield f"{decision}: {', '.join(map(str, sources))}\n{reply}"
+        # The schema allows any text as a source. Only ids may pass, or the customer would see the rest.
+        ids = [m.group(1) for m in (_SOURCE_ID.match(str(s)) for s in sources) if m] if decision == "ANSWER" else []
+        yield f"{decision}: {', '.join(ids)}\n{reply}"
 
     def _sse(self, url: str, headers: dict, body: dict, parse) -> Iterator[str]:
         with self._http.stream("POST", url, headers=headers, json=body) as resp:

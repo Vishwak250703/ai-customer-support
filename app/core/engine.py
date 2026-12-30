@@ -345,14 +345,13 @@ class ChatEngine:
                     fixed = language.canned(lang)
                     return Reply(replies.say("refused", fixed, shop=shop.name), Outcome.refused, "llm",
                                  "out_of_scope", completion.model, suggestions=shop.suggestions.get(fixed, []))
-                sources = self._sources(decision, [*hits, *titles], order)
+                sources = self._sources(decision, hits, order)      # only what the model has read
+                numbered = enumerate(titles, len(hits) + 1)
+                by_title = next((h for i, h in numbered if f"A{i}" in decision.ids), None)
                 if decision.kind == "ANSWER" and not sources:
-                    raise ModelError(f"answer without a valid source: {decision.ids}")
-                by_title = next((h for h in titles if h.entry.id in {s.get("id") for s in sources}), None)
-                if decision.kind == "ANSWER" and by_title:
-                    reply = self._faq_reply(by_title, "llm", [])     # the model hasn't read this article
-                    reply.model = completion.model
-                    return reply
+                    if by_title is None:
+                        raise ModelError(f"answer without a valid source: {decision.ids}")
+                    return self._quote(by_title, completion.model)
 
                 for sentence in grounding.sentences(rest):
                     sentence = _clean(sentence)
@@ -366,6 +365,8 @@ class ChatEngine:
                     shown += sentence
                     yield {"type": "token", "text": sentence}
                 if not shown.strip():
+                    if by_title:
+                        return self._quote(by_title, completion.model)
                     raise ModelError("empty answer")
                 if decision.kind == "SMALLTALK":
                     return Reply(shown.strip(), Outcome.chat, "llm", "smalltalk", completion.model)
@@ -387,6 +388,12 @@ class ChatEngine:
             return []                            # these get the full FAQ already
         known = {h.entry.id for h in hits}
         return [h for h in knowledge.all_in(lang, limit=80) if h.entry.kind == "faq" and h.entry.id not in known]
+
+    def _quote(self, hit: Hit, model: str) -> Reply:
+        """The model picked this article by its title and hasn't read it, so the customer gets the stored text."""
+        reply = self._faq_reply(hit, "llm", [])
+        reply.model = model
+        return reply
 
     def _original_faq(self, sources, hits, model) -> Reply:
         """An invented price or date: show the original FAQ text instead, or hand over."""

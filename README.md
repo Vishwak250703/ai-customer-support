@@ -97,6 +97,8 @@ At most one LLM request per message, or two if the first model breaks the output
 | Answered without any LLM request | 21/73 | 29% |
 <!-- /EVAL:LIVE -->
 
+_After this run, one of the two failed cases (e11, an item missing from a parcel) got its own rule. The table shows the run as measured; the live eval has not been repeated since._
+
 ### Unseen questions
 
 The golden set shows whether known problems stay fixed. The holdout sets show how the bot does on questions it hasn't seen. They were written separately with AI help, and each one counts as unseen only once: as soon as a failure in it influences the code, it becomes a regression set.
@@ -241,7 +243,7 @@ Optional: `data-lang="de"`, `data-accent="#0a5c8a"`, `data-position="left"`, `da
 ## Tests
 
 ```powershell
-pytest -q                                  # 235 tests, offline
+pytest -q                                  # 277 tests, offline
 ruff check .
 python eval/run_eval.py --offline          # no key needed
 python eval/run_eval.py --readme           # with LLM, about 10 minutes on Groq's free tier

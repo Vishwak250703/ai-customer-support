@@ -83,6 +83,31 @@ OVERDUE_REFUND = _rx(
 )
 _HYPOTHETICAL = _rx(r"\b(?:what (?:happens )?if|in case|falls)\b", r"\bwas\b[^.;?!]{0,20}\bwenn\b", r"^\W*(?:how long|wie lange)\b")
 
+# Something was missing from a parcel that did arrive. A lost parcel is a different case: the FAQ covers it.
+_ITEM_EN = r"\b(?:bags?|packs?|packets?|items?|products?|articles?|grinder|kettle|coffees?|beans|filters?|pieces?|parts?|lid|brush|something)\b"
+_BOX_EN = r"(?:the|my|our)\s+(?:\w+\s+)?(?:box|parcel|package|delivery|order|shipment)\b(?! (?:history|confirmation))"
+_ITEM_DE = r"\b(?:packung(?:en)?|beutel|tüten?|artikel|teile?|(?:hand)?mühle|(?:wasser)?kessel|kanne|kaffee|bohnen|sorten?|filter|deckel|bürste|produkte?|etwas)\b"
+_BOX_DE = r"\b(?:im|in|bei|aus)\s+(?:\w+\s+)?(?:paket|päckchen|lieferung|bestellung|sendung|karton)\b"
+_GAP = r"[^,.;?!]"
+MISSING_ITEM = _rx(
+    rf"{_ITEM_EN}{_GAP}{{0,40}}\b(?:wasn['’]?t|weren['’]?t|isn['’]?t|aren['’]?t|(?:was|were|is|are) not)\s+(?:included\s+)?(?:in|inside)\s+{_BOX_EN}",
+    rf"{_ITEM_EN}{_GAP}{{0,20}}\bmissing (?:from|in) {_BOX_EN}",
+    rf"\b(?:an?|one|two|three|\d+) (?:\w+ )?{_ITEM_EN}{_GAP}{{0,15}}\b(?:is|are|was|were) missing\b",
+    rf"\b{_BOX_EN}{_GAP}{{0,10}}\b(?:is|was|arrived|came) missing (?:an?|one|two|three|some|the|my|\d+)\b{_GAP}{{0,15}}{_ITEM_EN}",
+    rf"\b{_BOX_EN} (?:was|arrived|came) incomplete\b", rf"\byou forgot\b{_GAP}{{0,30}}{_ITEM_EN}",
+    rf"\bonly (?:got|received) (?:one|two|half|\d+) of\b{_GAP}{{0,20}}(?:{_ITEM_EN}|\border\b)",
+    rf"{_BOX_DE}{_GAP}{{0,20}}\bfehl(?:t|te|en|ten)\b{_GAP}{{0,30}}{_ITEM_DE}",
+    rf"{_BOX_DE}{_GAP}{{0,30}}{_ITEM_DE}{_GAP}{{0,15}}\b(?:gefehlt|fehl(?:t|te|en|ten))\b",
+    rf"{_ITEM_DE}{_GAP}{{0,25}}\b(?:gefehlt|fehl(?:t|te|en|ten))\b{_GAP}{{0,15}}{_BOX_DE}",
+    rf"{_ITEM_DE}{_GAP}{{0,30}}\b(?:war|waren|ist|sind|lag|lagen)\b{_GAP}{{0,15}}\bnicht (?:mit )?{_BOX_DE}",
+    r"\b(?:es|mir) fehl(?:t|te|en|ten) (?:noch )?(?:eine?|zwei|drei|\d+) (?:packung(?:en)?|beutel|tüten?|artikel|teile?)\b",
+    r"\bmeine? (?:paket|lieferung|bestellung|sendung) (?:war|kam) unvollständig\b",
+    rf"\bnur (?:eine?n?|zwei|\d+) (?:von|statt)\b{_GAP}{{0,25}}{_ITEM_DE}{_GAP}{{0,15}}\b(?:bekommen|erhalten|drin|geliefert|angekommen)\b",
+)
+# "What if something is missing?" is a question, and a missing invoice is in the FAQ
+_NOT_MISSING = _rx(r"\b(?:if|in case|wenn|falls|sollte)\b", r"^\W*fehl(?:t|en)\b",
+                   r"\b(?:rechnung|lieferschein|beleg|quittung|etikett|gutschein|invoice|receipt|label|voucher|packing slip)\b")
+
 # One strong word, or shouting with several exclamation marks, is enough to bring in a human.
 # "refund" and "cancel" are NOT here: v1 treated them as anger and escalated every return question.
 ANGER = _rx(
@@ -162,6 +187,8 @@ def route(message: str) -> Route:
         return Route("complaint", escalate="angry_customer")
     if OVERDUE_REFUND.search(text) and not _HYPOTHETICAL.search(text):
         return Route("overdue_refund", escalate="needs_human")
+    if _is_missing_item(text):
+        return Route("missing_item", escalate="needs_human")
     if INJECTION.search(text):
         return Route("manipulation")
     if _GREETING.match(text):
@@ -171,6 +198,14 @@ def route(message: str) -> Route:
     if ORDER_STATUS.search(text) and not ORDER_CHANGE.search(text):
         return Route("order_status")
     return Route("question")
+
+
+def _is_missing_item(text: str) -> bool:
+    for m in MISSING_ITEM.finditer(text):
+        clause = re.split(r"[,.;?!]", text[: m.end()])[-1]      # the patterns never cross punctuation
+        if not _NOT_MISSING.search(clause):
+            return True
+    return False
 
 
 def _is_shouting(text: str) -> bool:

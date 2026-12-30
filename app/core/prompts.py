@@ -110,7 +110,7 @@ def parse_decision(line: str) -> Optional[Decision]:
         return None
     kind, rest = m.group(1).upper(), m.group(2)
     if kind != "ANSWER":
-        return Decision(kind, text=rest)
+        return Decision(kind, text="" if _ONLY_IDS.match(rest) else rest)      # "SMALLTALK: A1"
     if _ONLY_IDS.match(rest):
         return Decision(kind, _ids(rest))
     lead = _LEADING_IDS.match(rest)

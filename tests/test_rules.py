@@ -54,6 +54,32 @@ def test_refund_question_is_not_overdue(text):
 
 
 @pytest.mark.parametrize("text", [
+    "In meinem Paket fehlte eine Packung", "In meinem Paket fehlte eine Packung Laube, könnt ihr die nachschicken?",
+    "Eine Packung war nicht im Paket", "In der Lieferung hat die Bürste gefehlt", "Der Deckel fehlt in meiner Bestellung",
+    "In meinem Paket fehlt etwas", "Es fehlt eine Packung", "Meine Lieferung kam unvollständig",
+    "Ich habe nur eine von zwei Packungen bekommen", "Die Rechnung war da, aber im Paket fehlte eine Packung",
+    "One of the bags wasn't in the box", "A bag is missing from my order", "My parcel was missing a bag of coffee",
+    "The brush wasn’t included in the package", "I only received one of the two bags", "My order arrived incomplete",
+    "Something is missing from my parcel", "You forgot to pack the filters",
+])
+def test_missing_item_goes_to_the_team(text):
+    route = rules.route(text)
+    assert (route.intent, route.escalate) == ("missing_item", "needs_human")
+
+
+@pytest.mark.parametrize("text", [
+    "My parcel is missing", "My package has been missing since Monday", "What if something is missing?",
+    "What do I do if a bag is missing from my order?", "The invoice wasn't in the box", "The invoice for my coffee wasn't in the box",
+    "Is the grinder in the box?", "I only got my coffee yesterday, can I return it?", "How many bags are in the box?",
+    "Mein Paket ist verschwunden", "Mein Paket fehlt", "Die Rechnung fehlt im Paket", "In meinem Paket fehlte die Rechnung für den Kaffee",
+    "Was ist, wenn im Paket etwas fehlt?", "Fehlt etwas im Paket, was dann?", "Mir fehlt etwas Säure im Kaffee",
+    "Mir fehlt noch eine Mühle, welche empfehlt ihr?", "Kann ich nur eine Packung geliefert bekommen?",
+])
+def test_not_a_missing_item(text):
+    assert rules.route(text).escalate is None
+
+
+@pytest.mark.parametrize("text", [
     "I'd like a refund",                             # v1 escalated this as "angry"
     "Kann ich meine Bestellung stornieren?",
     "The coffee tastes burnt, can I return it?",
