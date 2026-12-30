@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 os.environ.update(DATABASE_URL="sqlite:///:memory:", LLM_PROVIDER="none", DEMO_MODE="true", ADMIN_EMAIL="admin@example.com",
                   ADMIN_PASSWORD="correct-horse-battery", SLACK_WEBHOOK_URL="", ALERT_EMAIL="", RESEND_API_KEY="", SMTP_HOST="",
@@ -92,7 +93,9 @@ class FakeLLM:
 
     def __init__(self, provider="groq", **cfg):
         self.replies, self.requests = [], []
-        keys = {"groq": {"GROQ_API_KEY": "k"}, "anthropic": {"ANTHROPIC_API_KEY": "k"}}[provider]
+        keys = {"groq": {"GROQ_API_KEY": "k"}, "anthropic": {"ANTHROPIC_API_KEY": "k"},
+                "openai_compatible": {"LLM_BASE_URL": "https://eu.example/v1", "LLM_API_KEY": "k", "LLM_MODEL": "m1",
+                                      "LLM_FALLBACK_MODELS": "m2"}}[provider]
         self.client = LLMClient(Settings(_env_file=None, LLM_PROVIDER=provider, **{**keys, **cfg}), httpx.MockTransport(self._answer))
 
     def say(self, *replies) -> "FakeLLM":
@@ -108,6 +111,12 @@ class FakeLLM:
         reply = self.replies.pop(0) if self.replies else 500
         if isinstance(reply, int):
             return httpx.Response(reply, headers={"retry-after": "30"}, json={"error": "nope"})
+        if "response_format" in json.loads(request.content):
+            content = reply
+            if match := re.match(r"(ANSWER|SMALLTALK|NO_ANSWER|ESCALATE|OUT_OF_SCOPE)[: ]*([^\n]*)\n?(.*)", reply, re.S):
+                kind, ids, text = match.groups()
+                content = json.dumps({"decision": kind, "sources": re.findall(r"A\d+|ORDER", ids), "reply": text})
+            return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": content}}]})
         pieces = [reply[i: i + 7] for i in range(0, len(reply), 7)]
         if "anthropic" in str(request.url):
             events = [{"type": "content_block_delta", "delta": {"type": "text_delta", "text": p}} for p in pieces]
@@ -120,6 +129,14 @@ class FakeLLM:
 @pytest.fixture
 def llm():
     fake = FakeLLM()
+    engine.llm = fake.client
+    return fake
+
+
+@pytest.fixture
+def text_llm():
+    """A provider without enforced JSON: streams a decision line, then the reply."""
+    fake = FakeLLM("openai_compatible")
     engine.llm = fake.client
     return fake
 

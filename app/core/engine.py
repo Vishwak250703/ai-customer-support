@@ -318,7 +318,8 @@ class ChatEngine:
     def _ask_llm(self, message, history, lang, hits, order):
         shop = get_shop()
         facts_text = replies.order_facts(order)
-        system = prompts.build(shop, lang, hits, facts_text)
+        titles = self._other_titles(lang, hits)
+        system = prompts.build(shop, lang, hits, facts_text, titles, self.llm.structured)
         messages = _alternating([{"role": m["role"], "content": prompts.redact(m["content"])[:600]} for m in history]
                                 + [{"role": "user", "content": prompts.redact(message)}])
         customer_words = [m["content"] for m in history if m["role"] == "user"] + [message]
@@ -335,7 +336,7 @@ class ChatEngine:
             try:
                 decision, rest = _read_decision(iter(completion))
                 if decision is None:
-                    raise ModelError("no decision line")
+                    raise ModelError(f"no decision line, starts with {''.join(rest)[:80]!r}")
                 if decision.kind == "NO_ANSWER":
                     return Reply("", Outcome.escalated, "llm", "unknown", completion.model, escalate="no_answer")
                 if decision.kind == "ESCALATE":
@@ -344,9 +345,14 @@ class ChatEngine:
                     fixed = language.canned(lang)
                     return Reply(replies.say("refused", fixed, shop=shop.name), Outcome.refused, "llm",
                                  "out_of_scope", completion.model, suggestions=shop.suggestions.get(fixed, []))
-                sources = self._sources(decision, hits, order)
+                sources = self._sources(decision, [*hits, *titles], order)
                 if decision.kind == "ANSWER" and not sources:
-                    raise ModelError("answer without a valid source")
+                    raise ModelError(f"answer without a valid source: {decision.ids}")
+                by_title = next((h for h in titles if h.entry.id in {s.get("id") for s in sources}), None)
+                if decision.kind == "ANSWER" and by_title:
+                    reply = self._faq_reply(by_title, "llm", [])     # the model hasn't read this article
+                    reply.model = completion.model
+                    return reply
 
                 for sentence in grounding.sentences(rest):
                     sentence = _clean(sentence)
@@ -374,6 +380,13 @@ class ChatEngine:
                         yield {"type": "replace", "text": reply.text}
                     return reply
         raise LLMUnavailable("models returned unusable answers")
+
+    def _other_titles(self, lang: str, hits: List[Hit]) -> List[Hit]:
+        """Search can miss an article that shares no word with the question ("Beule" vs. "beschädigt")."""
+        if lang not in ("de", "en"):
+            return []                            # these get the full FAQ already
+        known = {h.entry.id for h in hits}
+        return [h for h in knowledge.all_in(lang, limit=80) if h.entry.kind == "faq" and h.entry.id not in known]
 
     def _original_faq(self, sources, hits, model) -> Reply:
         """An invented price or date: show the original FAQ text instead, or hand over."""
@@ -435,18 +448,23 @@ class ChatEngine:
 
 
 def _read_decision(chunks: Iterator[str]):
+    """Returns (decision, reply text). Without a decision, the text is what the model wrote instead."""
     head = ""
     for chunk in chunks:
         head += chunk
-        line, newline, rest = head.lstrip().partition("\n")
-        if newline or len(head) > 200:
-            return prompts.parse_decision(line), _prepend(rest, chunks)
-    return prompts.parse_decision(head), iter(())
+        if "\n" in head.lstrip() or len(head) > 200:
+            break
+    line, _, rest = head.lstrip().partition("\n")
+    decision = prompts.parse_decision(line)
+    if decision is None:
+        return None, iter([head])
+    first = f"{decision.text}\n{rest}" if decision.text and rest else decision.text or rest.lstrip()
+    return decision, _prepend(first, chunks)
 
 
 def _prepend(first: str, rest: Iterator[str]) -> Iterator[str]:
     if first.strip():
-        yield first.lstrip()
+        yield first
     yield from rest
 
 

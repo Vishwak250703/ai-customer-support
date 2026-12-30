@@ -12,14 +12,14 @@ from app.core.retrieval import knowledge
 Q = "Was zahle ich für den Versand nach Wien?"
 
 
-def test_streams_checked_sentences(chat, llm):
-    llm.say("ANSWER: A1\nNach Österreich kostet der Versand 8,90 €. Das dauert 3–5 Werktage.")
+def test_streams_checked_sentences(chat, text_llm):
+    text_llm.say("ANSWER: A1\nNach Österreich kostet der Versand 8,90 €. Das dauert 3–5 Werktage.")
     events = chat.events(Q)
     assert [e["type"] for e in events] == ["start", "token", "token", "done"]
     assert events[-1]["outcome"] == "answered" and events[-1]["sources"]
     saved = chat.conv.messages
     assert [m.role for m in saved] == ["user", "assistant"]
-    assert saved[1].model == "openai/gpt-oss-120b" and saved[1].first_token_ms is not None
+    assert saved[1].model == "m1" and saved[1].first_token_ms is not None
 
 
 def test_the_right_article_reaches_the_model(chat, llm):
@@ -59,6 +59,50 @@ def test_decisions(chat, llm, decision, outcome):
     llm.say(f"{decision}\nThis text must not appear")
     result = chat("Do you sell bicycles and tents?")
     assert result["outcome"] == outcome and "must not appear" not in result["message"]
+
+
+@pytest.mark.parametrize("raw", [
+    "ANSWER: A1\nNach Österreich 8,90 €.", "ANSWER: A1 Nach Österreich 8,90 €.", "ANSWER: A1, A2 – Nach Österreich 8,90 €.",
+    "**ANSWER:** [A1]\n\nNach Österreich 8,90 €.", "A1\nNach Österreich 8,90 €.",
+])
+def test_decision_and_reply_in_any_layout(chat, text_llm, raw):
+    """A reply on the decision line used to be thrown away as 'empty answer'."""
+    text_llm.say(raw)
+    result = chat(Q)
+    assert result["message"] == "Nach Österreich 8,90 €." and result["answered_by"] == "llm"
+    assert len(text_llm.requests) == 1
+
+
+def test_long_reply_without_line_break_is_complete(chat, text_llm):
+    text = "Nach Österreich kostet der Versand 8,90 €. " + "Das ist ein ganz normaler Satz ohne Umbruch. " * 8
+    text_llm.say(f"ANSWER: A1 {text}")
+    assert chat(Q)["message"] == text.strip()
+
+
+def test_article_missed_by_search_is_quoted_not_paraphrased(chat, llm, monkeypatch):
+    """The model only sees the title of such an article, so it must not write the answer itself."""
+    monkeypatch.setattr(knowledge, "search", lambda *a, **k: [])
+    question = "Der Kessel hat eine Beule, was jetzt?"
+    llm.say("NO_ANSWER")
+    chat(question)
+    system = llm.prompts[0]["messages"][0]["content"]
+    line = next(x for x in system.split("\n") if "Mein Artikel ist beschädigt angekommen" in x)
+    assert "innerhalb von 7 Tagen" not in system
+    llm.say(f"ANSWER: {line.split(']')[0][1:]}\nFüll einfach das Schadensformular aus.")
+    result = chat(question)
+    assert "innerhalb von 7 Tagen" in result["message"] and "Schadensformular" not in result["message"]
+
+
+def test_format_instructions_come_last(chat, llm, text_llm):
+    text_llm.say("NO_ANSWER")
+    chat(Q)
+    assert text_llm.prompts[0]["messages"][0]["content"].rstrip().endswith("Write a reply only for ANSWER and SMALLTALK.")
+
+
+def test_cut_off_json_tries_the_next_model(chat, llm):
+    llm.say('{"decision": "ANS', "ANSWER: A1\nNach Österreich 8,90 €.")
+    assert chat(Q)["message"] == "Nach Österreich 8,90 €."
+    assert [p["model"] for p in llm.prompts] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
 
 
 def test_format_error_tries_the_next_model(chat, llm):
@@ -133,15 +177,16 @@ def test_rate_limited_model_is_skipped_next_time():
 
 
 def test_daily_cap():
-    fake = FakeLLM(LLM_DAILY_LIMIT=1).say("a", "b")
+    fake = FakeLLM(LLM_DAILY_LIMIT=1).say("NO_ANSWER", "NO_ANSWER")
     list(fake.client.stream("s", []))
     with pytest.raises(LLMUnavailable):
         fake.client.stream("s", [])
 
 
 def test_groq_and_anthropic_requests():
-    groq = FakeLLM().say("hi")
-    assert "".join(groq.client.stream("SYS", [{"role": "user", "content": "q"}])) == "hi"
+    groq = FakeLLM().say("ANSWER: A1\nhi")
+    assert "".join(groq.client.stream("SYS", [{"role": "user", "content": "q"}])) == "ANSWER: A1\nhi"
+    assert groq.prompts[0]["response_format"]["json_schema"]["strict"] is True and groq.prompts[0]["stream"] is False
     assert groq.requests[0].headers["authorization"] == "Bearer k"
     assert groq.prompts[0]["reasoning_effort"] == "low" and groq.prompts[0]["messages"][0]["role"] == "system"
     claude = FakeLLM("anthropic").say("hallo")
@@ -150,7 +195,7 @@ def test_groq_and_anthropic_requests():
 
 
 def test_thinking_block_is_removed():
-    fake = FakeLLM().say("<think>\nsecret plan\n</think>\nANSWER: A1\nok")
+    fake = FakeLLM("openai_compatible").say("<think>\nsecret plan\n</think>\nANSWER: A1\nok")
     assert "".join(fake.client.stream("s", [])) == "ANSWER: A1\nok"
 
 
@@ -179,6 +224,11 @@ def test_network_error_falls_through(chat):
 def test_parse_decision(line, kind, ids):
     d = prompts.parse_decision(line)
     assert (d.kind, d.ids) == (kind, ids)
+
+
+def test_order_as_a_normal_word_is_not_an_id():
+    d = prompts.parse_decision("ANSWER: A2 Order before 1 pm and it ships today.")
+    assert (d.ids, d.text) == (["A2"], "Order before 1 pm and it ships today.")
 
 
 def test_parse_decision_rejects_free_text():

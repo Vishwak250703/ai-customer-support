@@ -6,6 +6,10 @@ host, and no hidden SDK retries. (In sme-docassist, silent retries made a 1 s an
 
 Groq's free tier allows about 100 requests a day PER MODEL, so three models in a chain give three
 times the quota. A rate-limited model is skipped until its limit resets.
+
+On Groq, the reply format is enforced by a JSON schema (strict mode), so a model can't skip the
+decision. That rules out streaming there, which costs nothing noticeable: complete answers take
+about 0.3 to 0.6 s. Other providers stream text that starts with a decision line.
 """
 import json
 import re
@@ -26,6 +30,20 @@ GROQ_URL = "https://api.groq.com/openai/v1"
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
 GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 ANTHROPIC_MODELS = ["claude-haiku-5-5"]
+STRICT_JSON_MODELS = {"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"}   # Groq docs: structured outputs
+
+DECISIONS = ["ANSWER", "SMALLTALK", "NO_ANSWER", "ESCALATE", "OUT_OF_SCOPE"]
+# The order matters: the model decides and names its sources before it writes the reply
+REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "decision": {"type": "string", "enum": DECISIONS},
+        "sources": {"type": "array", "items": {"type": "string"}},
+        "reply": {"type": "string"},
+    },
+    "required": ["decision", "sources", "reply"],
+    "additionalProperties": False,
+}
 
 
 class LLMUnavailable(Exception):
@@ -81,6 +99,11 @@ class LLMClient:
     @property
     def enabled(self) -> bool:
         return self.provider != "none" and bool(self.models)
+
+    @property
+    def structured(self) -> bool:
+        """True if every model in the chain supports strict JSON. The prompt depends on it."""
+        return self.provider == "groq" and set(self.models) <= STRICT_JSON_MODELS
 
     @property
     def used_today(self) -> int:
@@ -147,8 +170,28 @@ class LLMClient:
                 "max_tokens": self.cfg.LLM_MAX_TOKENS, "temperature": 0, "stream": True}
         if groq:
             body.update(_groq_reasoning(model))
+            body["max_tokens"] = max(self.cfg.LLM_MAX_TOKENS, 1000)      # hidden reasoning counts too
+        if self.structured:
+            return self._strict_json(f"{base}/chat/completions", key, body)
         return _strip_thinking(self._sse(f"{base}/chat/completions", {"Authorization": f"Bearer {key}"},
                                          body, _openai_text))
+
+    def _strict_json(self, url: str, key: str, body: dict) -> Iterator[str]:
+        """Returns the same text as the other providers: decision line, then reply."""
+        body = {**body, "stream": False, "response_format": {
+            "type": "json_schema", "json_schema": {"name": "support_reply", "strict": True, "schema": REPLY_SCHEMA}}}
+        resp = self._http.post(url, headers={"Authorization": f"Bearer {key}"}, json=body)
+        if resp.status_code != 200:
+            raise ModelError(f"HTTP {resp.status_code} {resp.text[:300]}", resp.status_code,
+                             _seconds(resp.headers.get("retry-after")))
+        choice = (resp.json().get("choices") or [{}])[0]
+        content = (choice.get("message") or {}).get("content") or ""
+        try:
+            data = json.loads(content)
+            decision, sources, reply = data["decision"], data["sources"], data["reply"]
+        except (ValueError, KeyError, TypeError):
+            raise ModelError(f"invalid JSON (finish_reason {choice.get('finish_reason')}): {content[:80]!r}") from None
+        yield f"{decision}: {', '.join(map(str, sources))}\n{reply}"
 
     def _sse(self, url: str, headers: dict, body: dict, parse) -> Iterator[str]:
         with self._http.stream("POST", url, headers=headers, json=body) as resp:
