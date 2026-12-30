@@ -12,7 +12,7 @@ export function GDPRPage() {
 
   // Search state
   const [identifier, setIdentifier] = useState('')
-  const [identifierType, setIdentifierType] = useState('phone')
+  const [identifierType, setIdentifierType] = useState('email')
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteResult, setDeleteResult] = useState<{ conversations_anonymized: number; messages_anonymized: number; orders_anonymized: number } | null>(null)

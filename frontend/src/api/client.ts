@@ -1,9 +1,10 @@
-import { AdminUser, Analytics, AppSettings, AuditLog, Conversation, DataDeletionRequest, FAQ, Handoff, KBDocument, SettingsUpdate } from '../types'
+import { useAuthStore, SessionUser } from '../store/useStore'
+import { AdminUser, AlertChannel, AppSettings, AuditLog, Conversation, DataDeletionRequest, FAQ, Handoff, KBDocument, Metrics, SettingsUpdate } from '../types'
 
 const BASE = '/api/v1'
 
 function getToken(): string | null {
-  return localStorage.getItem('admin_token')
+  return useAuthStore.getState().token
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -17,14 +18,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...options, headers })
 
   if (res.status === 401) {
-    localStorage.removeItem('admin_token')
+    useAuthStore.getState().logout()
     window.location.href = '/admin/login'
     throw new Error('Unauthorized')
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Request failed' }))
-    throw new Error(err.detail || 'Request failed')
+    // Validation errors arrive as a list
+    const detail = Array.isArray(err.detail) ? err.detail[0]?.msg : err.detail
+    throw new Error(detail || 'Request failed')
   }
 
   if (res.status === 204) return undefined as T
@@ -40,28 +43,23 @@ export async function login(email: string, password: string): Promise<{ access_t
     body: form,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   })
-  if (!res.ok) throw new Error('Invalid credentials')
+  if (res.status === 429) throw new Error('Too many attempts. Please wait 5 minutes.')
+  if (!res.ok) throw new Error('Email or password is wrong')
+  return res.json()
+}
+
+export async function demoLogin(): Promise<{ access_token: string }> {
+  const res = await fetch(`${BASE}/auth/demo`, { method: 'POST' })
+  if (!res.ok) throw new Error('The demo login is switched off')
   return res.json()
 }
 
 export async function getMe() {
-  return request<{ email: string; role: string; full_name: string }>('/auth/me')
+  return request<SessionUser>('/auth/me')
 }
 
 export async function changePassword(current_password: string, new_password: string) {
-  const q = new URLSearchParams({ current_password, new_password })
-  return request(`/auth/change-password?${q}`, { method: 'POST' })
-}
-
-// ── Chat ──────────────────────────────────────────────────────────────────────
-
-export async function sendMessage(payload: {
-  message: string
-  session_id?: string
-  channel?: string
-  customer_name?: string
-}) {
-  return request('/chat/message', { method: 'POST', body: JSON.stringify(payload) })
+  return request('/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) })
 }
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
@@ -86,7 +84,7 @@ export function exportConversationsCSV(params?: { status?: string; days?: number
   const q = new URLSearchParams()
   if (params?.status) q.set('status', params.status)
   if (params?.days) q.set('days', String(params.days))
-  const token = localStorage.getItem('admin_token')
+  const token = getToken()
   const url = `/api/v1/admin/conversations/export/csv?${q}`
   // Use anchor download — fetch with auth header then blob
   fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
@@ -105,31 +103,43 @@ export async function getConversation(id: string): Promise<Conversation> {
 }
 
 export async function updateConversationStatus(id: string, status: string) {
-  return request(`/admin/conversations/${id}/status?status=${status}`, { method: 'PATCH' })
+  return request(`/admin/conversations/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
 }
 
 export async function getHandoffs(status?: string): Promise<Handoff[]> {
   return request(`/admin/handoffs${status ? `?status=${status}` : ''}`)
 }
 
-export async function resolveHandoff(id: string, notes = '', assigned_to?: string) {
+export async function resolveHandoff(id: string, notes = '') {
   return request(`/admin/handoffs/${id}/resolve`, {
     method: 'POST',
-    body: JSON.stringify({ notes, assigned_to }),
+    body: JSON.stringify({ notes }),
   })
 }
 
-export async function getAnalytics(days = 30): Promise<Analytics> {
-  return request(`/admin/analytics?days=${days}`)
+export async function resendAlert(id: string) {
+  return request(`/admin/handoffs/${id}/resend`, { method: 'POST' })
+}
+
+export async function getMetrics(days: number, includeSample: boolean): Promise<Metrics> {
+  return request(`/admin/metrics?days=${days}&include_sample=${includeSample}`)
+}
+
+export async function getAlertChannels(): Promise<AlertChannel[]> {
+  return request('/admin/channels')
+}
+
+export async function testAlertChannel(name: string) {
+  return request(`/admin/channels/${name}/test`, { method: 'POST' })
 }
 
 // ── Knowledge Base ─────────────────────────────────────────────────────────────
 
-export async function getFAQs(activeOnly = false): Promise<FAQ[]> {
-  return request(`/kb/faqs${activeOnly ? '?active_only=true' : ''}`)
+export async function getFAQs(): Promise<FAQ[]> {
+  return request('/kb/faqs')
 }
 
-export async function createFAQ(data: { question: string; answer: string; category: string }): Promise<FAQ> {
+export async function createFAQ(data: { question: string; answer: string; category: string; language: string; keywords: string }): Promise<FAQ> {
   return request('/kb/faqs', { method: 'POST', body: JSON.stringify(data) })
 }
 
@@ -155,7 +165,7 @@ export async function uploadDocument(file: File, title?: string): Promise<KBDocu
     body: form,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
-  if (!res.ok) throw new Error('Upload failed')
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'Upload failed')
   return res.json()
 }
 
@@ -175,10 +185,7 @@ export async function createUser(data: {
   full_name?: string
   role?: string
 }): Promise<AdminUser> {
-  const q = new URLSearchParams({ email: data.email, password: data.password })
-  if (data.full_name) q.set('full_name', data.full_name)
-  if (data.role) q.set('role', data.role)
-  return request(`/admin/users?${q}`, { method: 'POST' })
+  return request('/admin/users', { method: 'POST', body: JSON.stringify(data) })
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────
@@ -189,16 +196,6 @@ export async function getSettings(): Promise<AppSettings> {
 
 export async function saveSettings(data: SettingsUpdate): Promise<AppSettings> {
   return request('/settings', { method: 'PUT', body: JSON.stringify(data) })
-}
-
-// ── Integrations ───────────────────────────────────────────────────────────────
-
-export async function testHelpdeskConnection(): Promise<{ ok: boolean; provider: string | null; user?: string; error?: string }> {
-  return request('/integrations/helpdesk/test')
-}
-
-export async function getHelpdeskStatus(): Promise<{ provider: string; zendesk_configured: boolean; freshdesk_configured: boolean }> {
-  return request('/integrations/helpdesk/status')
 }
 
 // ── GDPR ──────────────────────────────────────────────────────────────────────
@@ -217,7 +214,7 @@ export async function gdprExport(identifier: string, identifier_type: string): P
   const blob = await res.blob()
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `gdpr_export_${identifier_type}_${identifier.slice(0, 20)}.json`
+  a.download = 'gdpr_export.json'
   a.click()
   URL.revokeObjectURL(a.href)
 }

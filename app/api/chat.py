@@ -1,133 +1,127 @@
-"""
-Chat endpoints — REST + WebSocket.
-
-REST  POST /chat/message       — sync, for non-WebSocket clients
-WS        /chat/ws/{session_id} — async streaming via process_stream()
-"""
+"""Public chat API, used by the widget."""
 import json
-from typing import Dict
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app import database
+from app.api.deps import client_ip, limit_chat
 from app.config import settings
+from app.core.engine import Turn, engine
+from app.core.language import canned
+from app.core.replies import say
 from app.database import get_db
-from app.models.schemas import ChatMessage, ChatResponse, WSMessage, WSEventType
-from app.services.ai_engine import ai_engine
-from app.utils.helpers import generate_session_id
+from app.models.db_models import Conversation, Message
+from app.models.schemas import ChatIn, ContactIn, FeedbackIn, SessionIn
+from app.services.handoff_service import handoff_service
+from app.services.notifiers import SlackNotifier
+from app.shop import get_shop
 from app.utils.logger import get_logger
+from app.utils.rate_limiter import rate_limiter
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
-# ── WebSocket connection manager ───────────────────────────────────────────────
+@router.get("/config")
+def widget_config():
+    shop = get_shop()
+    return {"name": shop.name, "accent": shop.accent, "greeting": shop.greeting, "suggestions": shop.suggestions,
+            "default_language": shop.default_language, "max_chars": settings.MAX_MESSAGE_CHARS,
+            "fictional": shop.fictional}
 
-class ConnectionManager:
-    def __init__(self):
-        self._connections: Dict[str, WebSocket] = {}
 
-    async def connect(self, session_id: str, ws: WebSocket) -> None:
-        await ws.accept()
-        self._connections[session_id] = ws
-        log.info("WS connected: %s (total: %d)", session_id, len(self._connections))
+@router.post("/session")
+def new_session():
+    """The server makes the id. It's random and works like a password for this conversation."""
+    return {"session_id": f"web_{uuid.uuid4().hex}"}
 
-    def disconnect(self, session_id: str) -> None:
-        self._connections.pop(session_id, None)
-        log.info("WS disconnected: %s (total: %d)", session_id, len(self._connections))
 
-    async def send(self, session_id: str, event: WSMessage) -> None:
-        ws = self._connections.get(session_id)
-        if ws:
+def _turn(body: ChatIn, ip: str) -> Turn:
+    return Turn(session_id=body.session_id or new_session()["session_id"], message=body.message,
+                language_hint=body.language, client_ip=ip)
+
+
+@router.post("/stream")
+def stream(body: ChatIn, ip: str = Depends(limit_chat)):
+    """Server-sent events: start, token*, [replace], done."""
+    turn = _turn(body, ip)
+
+    def events():
+        # Own session: a request-scoped one is closed before a streaming response has finished
+        with database.SessionLocal() as db:
             try:
-                await ws.send_text(event.model_dump_json())
-            except Exception as e:
-                log.warning("WS send error for %s: %s", session_id, e)
+                for event in engine.run(db, turn):
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            except Exception:
+                log.exception("Chat failed")
+                yield f"data: {json.dumps({'type': 'error'})}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-manager = ConnectionManager()
+@router.post("/message")
+def message(body: ChatIn, ip: str = Depends(limit_chat), db: Session = Depends(get_db)):
+    """Same pipeline without streaming, for server-to-server use."""
+    return engine.reply(db, _turn(body, ip))
 
 
-# ── REST endpoint ─────────────────────────────────────────────────────────────
-
-@router.post("/message", response_model=ChatResponse)
-def send_message(body: ChatMessage, db: Session = Depends(get_db)):
-    """Synchronous REST fallback — used by non-WebSocket clients."""
-    session_id = body.session_id or generate_session_id()
-    result = ai_engine.process(
-        db=db,
-        message=body.message,
-        session_id=session_id,
-        channel=body.channel,
-        language=body.language,
-        customer_name=body.customer_name or "",
-        customer_phone=body.customer_phone or "",
-    )
-    return ChatResponse(**result)
+@router.post("/history")
+def history(body: SessionIn, db: Session = Depends(get_db)):
+    """Restores the chat after a page change. The id works like a password, so it's never in a URL."""
+    conv = _conversation(db, body.session_id)
+    waiting = handoff_service.awaiting_contact(conv)
+    return {"language": conv.language, "needs_contact": bool(waiting),
+            "messages": [{"id": m.id, "role": m.role, "text": m.content, "outcome": m.outcome} for m in conv.messages]}
 
 
-# ── WebSocket endpoint — streaming ────────────────────────────────────────────
+@router.post("/contact")
+def contact(body: ContactIn, request: Request, db: Session = Depends(get_db)):
+    if not rate_limiter.allow(f"contact:{client_ip(request)}", limit=10, window=3600):
+        raise HTTPException(429, "Too many requests")
+    conv = _conversation(db, body.session_id)
+    waiting = handoff_service.awaiting_contact(conv)
+    if not waiting:
+        raise HTTPException(409, "No request is waiting for contact details")
+    handoff_service.add_contact(db, waiting, email=body.email, name=body.name)
+    text = say("contact_saved", canned(conv.language), contact=conv.customer_email, ref=waiting.reference)
+    db.add(Message(conversation_id=conv.id, role="assistant", content=text, intent="contact", outcome="chat", answered_by="rules"))
+    db.commit()
+    return {"message": text, "reference": waiting.reference}
 
-@router.websocket("/ws/{session_id}")
-async def websocket_chat(session_id: str, ws: WebSocket):
-    """
-    Streaming WebSocket handler.
-    Uses ai_engine.process_stream() which yields events as they're ready.
-    No DB dependency here — process_stream() manages its own sessions.
-    """
-    from app.services.settings_service import settings_service
 
-    await manager.connect(session_id, ws)
+@router.post("/feedback")
+def feedback(body: FeedbackIn, db: Session = Depends(get_db)):
+    conv = _conversation(db, body.session_id)
+    msg = db.query(Message).filter_by(id=body.message_id, conversation_id=conv.id, role="assistant").first()
+    if not msg:
+        raise HTTPException(404, "Message not found")
+    msg.helpful = body.helpful
+    db.commit()
+    return {"ok": True}
 
-    business_name = settings_service.get("business_name") or settings.BUSINESS_NAME
-    await manager.send(session_id, WSMessage(
-        type=WSEventType.connected,
-        data={"session_id": session_id, "message": f"Connected to {business_name} support"},
-    ))
 
-    try:
-        while True:
-            raw = await ws.receive_text()
-            try:
-                payload = json.loads(raw)
-            except json.JSONDecodeError:
-                payload = {"message": raw}
+@router.post("/team-preview")
+def team_preview(body: SessionIn, db: Session = Depends(get_db)):
+    """Demo only: shows a prospect the Slack alert that the shop's team would get for this chat."""
+    if not settings.DEMO_MODE:
+        raise HTTPException(404, "Not Found")
+    conv = _conversation(db, body.session_id)
+    if not conv.handoffs:
+        return {"ticket": None}
+    handoff = conv.handoffs[-1]
+    ticket = handoff_service.ticket(handoff)
+    return {"ticket": {"title": ticket.title, "fields": ticket.fields(), "transcript": ticket.transcript[-6:],
+                       "waiting_for_contact": handoff_service.needs_contact(handoff),
+                       "slack_payload": SlackNotifier.payload(ticket)}}
 
-            message_text = payload.get("message", "").strip()
-            if not message_text:
-                continue
 
-            # Show typing indicator while pre-processing
-            await manager.send(session_id, WSMessage(
-                type=WSEventType.typing,
-                data={"typing": True},
-            ))
+def _conversation(db: Session, session_id: str) -> Conversation:
+    conv = db.query(Conversation).filter_by(session_id=session_id).first() if session_id.startswith("web_") else None
+    if not conv:
+        raise HTTPException(404, "Conversation not found")
+    return conv
 
-            try:
-                async for event in ai_engine.process_stream(
-                    session_id=session_id,
-                    message=message_text,
-                    channel=payload.get("channel", "web"),
-                    language=payload.get("language"),
-                    customer_name=payload.get("customer_name", ""),
-                    customer_phone=payload.get("customer_phone", ""),
-                ):
-                    # Extract internal routing key, send the rest as data
-                    event_type_str = event.pop("_type")
-                    event_type = WSEventType(event_type_str)
-                    await manager.send(session_id, WSMessage(
-                        type=event_type,
-                        data=event if event else None,
-                    ))
-
-            except Exception as e:
-                log.error("Error in process_stream for %s: %s", session_id, e)
-                await manager.send(session_id, WSMessage(
-                    type=WSEventType.error,
-                    data={"message": "An error occurred. Please try again."},
-                ))
-
-    except WebSocketDisconnect:
-        manager.disconnect(session_id)
-    except Exception as e:
-        log.error("WebSocket error for %s: %s", session_id, e)
-        manager.disconnect(session_id)

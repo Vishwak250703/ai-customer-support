@@ -5,21 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
-    proxy: {
-      '/api': { target: 'http://localhost:7860', changeOrigin: true, ws: true },
-    },
+    proxy: { '/api': 'http://localhost:7860', '/widget.js': 'http://localhost:7860' },
   },
-  build: {
-    outDir: '../static',
-    emptyOutDir: true,
-    sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          charts: ['recharts'],
-        },
-      },
-    },
-  },
+  build: { outDir: '../static', emptyOutDir: true, sourcemap: false },
 })

@@ -1,0 +1,20 @@
+[
+  { "order_number": "BG-10421", "customer_name": "Anna Becker", "customer_email": "anna.becker@example.com", "customer_phone": "+4915550000101",
+    "status": "shipped", "carrier": "DHL", "tracking_number": "DEMO-00340434161094", "placed_days_ago": 2, "eta_days": 1,
+    "items": [{ "name": "Morgenrot Espresso 250 g", "qty": 2, "price": 9.90 }, { "name": "Hofmühle Handmühle", "qty": 1, "price": 89.00 }], "total_amount": 108.80 },
+  { "order_number": "BG-10437", "customer_name": "Jonas Weber", "customer_email": "jonas.weber@example.com", "customer_phone": "+4915550000102",
+    "status": "delayed", "carrier": "DHL", "tracking_number": "DEMO-00340434161187", "placed_days_ago": 8, "eta_days": 2,
+    "items": [{ "name": "Kessel Schwanenhals 0,8 l", "qty": 1, "price": 79.00 }], "total_amount": 79.00 },
+  { "order_number": "BG-10398", "customer_name": "Emily Carter", "customer_email": "emily.carter@example.com", "customer_phone": "+4915550000103",
+    "status": "delivered", "carrier": "DHL", "tracking_number": "DEMO-00340434160851", "placed_days_ago": 11, "eta_days": -8,
+    "items": [{ "name": "Laube Filterkaffee 250 g", "qty": 3, "price": 11.90 }, { "name": "Filterpapier 100 Stück", "qty": 1, "price": 5.90 }], "total_amount": 46.50 },
+  { "order_number": "BG-10455", "customer_name": "Mehmet Yılmaz", "customer_email": "mehmet.yilmaz@example.com", "customer_phone": "+4915550000104",
+    "status": "processing", "carrier": "", "tracking_number": "", "placed_days_ago": 0, "eta_days": 3,
+    "items": [{ "name": "Gartenkanne Pour-over-Set", "qty": 1, "price": 39.00 }, { "name": "Steinbeet Entkoffeiniert 250 g", "qty": 1, "price": 10.90 }], "total_amount": 49.90 },
+  { "order_number": "BG-10402", "customer_name": "Sofia Romano", "customer_email": "sofia.romano@example.com", "customer_phone": "+4915550000105",
+    "status": "refunded", "carrier": "DHL", "tracking_number": "DEMO-00340434160912", "placed_days_ago": 19, "eta_days": -15,
+    "items": [{ "name": "Hofmühle Handmühle", "qty": 1, "price": 89.00 }], "total_amount": 89.00 },
+  { "order_number": "BG-10449", "customer_name": "Lukas Hoffmann", "customer_email": "lukas.hoffmann@example.com", "customer_phone": "+4915550000106",
+    "status": "cancelled", "carrier": "", "tracking_number": "", "placed_days_ago": 3, "eta_days": null,
+    "items": [{ "name": "Morgenrot Espresso 1 kg", "qty": 1, "price": 32.90 }], "total_amount": 37.80 }
+]

@@ -1,220 +1,113 @@
 """
-GDPR compliance service.
-- export_customer_data(): returns all data associated with a customer identifier
-- anonymize_customer(): replaces PII with placeholders and records the deletion request
-- log_audit(): records admin actions in the audit log
-- get_audit_log() / get_deletion_requests(): query helpers
+GDPR: access (Art. 15), erasure (Art. 17) and automatic deletion after the retention period.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
 
+from sqlalchemy import desc, func
+from sqlalchemy.orm import Session
+
+from app.models.db_models import AuditLog, Conversation, DataDeletionRequest, Order
 from app.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-_ANON_NAME = "[DELETED]"
-_ANON_PHONE = "[DELETED]"
-_ANON_EMAIL = "[DELETED]"
-_ANON_CONTENT = "[Content removed per GDPR request]"
+DELETED = "[DELETED]"
+REMOVED = "[Content removed per GDPR request]"
+
+
+def mask(identifier: str) -> str:
+    """'an***om'. The proof of deletion must not store the deleted identifier again."""
+    return f"{identifier[:2]}***{identifier[-2:]}" if len(identifier) > 6 else "***"
 
 
 class GDPRService:
-
-    # ── Export ────────────────────────────────────────────────────────────────
-
-    def export_customer_data(
-        self,
-        identifier: str,
-        identifier_type: str,   # phone | session_id | email
-        db: Session,
-    ) -> dict:
-        """Collect all data associated with a customer identifier as a JSON-serialisable dict."""
-        from app.models.db_models import Conversation, Message, Order
-
-        conversations = self._get_conversations(identifier, identifier_type, db)
-        conv_ids = [c.id for c in conversations]
-
-        messages = []
-        if conv_ids:
-            messages = (
-                db.query(Message)
-                .filter(Message.conversation_id.in_(conv_ids))
-                .order_by(Message.created_at)
-                .all()
-            )
-
-        orders = self._get_orders(identifier, identifier_type, db)
-
+    def export_customer_data(self, identifier: str, identifier_type: str, db: Session) -> dict:
+        conversations = self._conversations(identifier, identifier_type, db)
         return {
-            "identifier": identifier,
-            "identifier_type": identifier_type,
+            "identifier": identifier, "identifier_type": identifier_type,
             "exported_at": datetime.now(timezone.utc).isoformat(),
-            "conversations": [
-                {
-                    "session_id": c.session_id,
-                    "channel": str(c.channel),
-                    "status": str(c.status),
-                    "customer_name": c.customer_name,
-                    "customer_phone": c.customer_phone,
-                    "language": c.language,
-                    "sentiment_score": c.sentiment_score,
-                    "dominant_intent": c.dominant_intent,
-                    "created_at": c.created_at.isoformat(),
-                    "updated_at": c.updated_at.isoformat(),
-                }
-                for c in conversations
-            ],
-            "messages": [
-                {
-                    "conversation_session_id": next(
-                        (c.session_id for c in conversations if c.id == m.conversation_id), ""
-                    ),
-                    "role": str(m.role),
-                    "content": m.content,
-                    "intent": m.intent,
-                    "created_at": m.created_at.isoformat(),
-                }
-                for m in messages
-            ],
-            "orders": [
-                {
-                    "order_number": o.order_number,
-                    "status": o.status,
-                    "customer_name": o.customer_name,
-                    "customer_email": o.customer_email,
-                    "customer_phone": o.customer_phone,
-                    "total_amount": o.total_amount,
-                    "currency": o.currency,
-                    "tracking_number": o.tracking_number,
-                    "created_at": o.created_at.isoformat(),
-                }
-                for o in orders
-            ],
+            "conversations": [{
+                "session_id": c.session_id, "channel": c.channel, "status": c.status, "language": c.language,
+                "customer_name": c.customer_name, "customer_phone": c.customer_phone, "customer_email": c.customer_email,
+                "created_at": c.created_at.isoformat(),
+                "messages": [{"role": m.role, "content": m.content, "created_at": m.created_at.isoformat()}
+                             for m in c.messages],
+                "handoffs": [{"reference": h.reference, "reason": h.reason, "status": h.status, "notes": h.notes}
+                             for h in c.handoffs],
+            } for c in conversations],
+            "orders": [{
+                "order_number": o.order_number, "status": o.status, "customer_name": o.customer_name,
+                "customer_email": o.customer_email, "customer_phone": o.customer_phone, "items": o.items,
+                "total_amount": o.total_amount, "currency": o.currency, "tracking_number": o.tracking_number,
+                "created_at": o.created_at.isoformat(),
+            } for o in self._orders(identifier, identifier_type, db)],
         }
 
-    # ── Anonymise ─────────────────────────────────────────────────────────────
-
-    def anonymize_customer(
-        self,
-        identifier: str,
-        identifier_type: str,
-        requested_by: str,
-        db: Session,
-    ) -> dict:
-        """
-        Anonymise all PII for the given customer:
-        - Conversations: customer_name, customer_phone → [DELETED]
-        - User messages: content → [Content removed per GDPR request]
-        - Orders: customer_name, customer_phone, customer_email → [DELETED]
-        Records a DataDeletionRequest and returns counts.
-        """
-        from app.models.db_models import DataDeletionRequest
-
-        conversations = self._get_conversations(identifier, identifier_type, db)
-        conv_count = len(conversations)
-        msg_count = 0
-
+    def anonymize_customer(self, identifier: str, identifier_type: str, requested_by: str, db: Session) -> dict:
+        """Overwrites personal data in place, so the statistics stay correct."""
+        conversations = self._conversations(identifier, identifier_type, db)
+        orders = self._orders(identifier, identifier_type, db)
+        messages = 0
         for conv in conversations:
-            conv.customer_name = _ANON_NAME
-            conv.customer_phone = _ANON_PHONE
-            for msg in conv.messages:
-                if str(msg.role) == "user":
-                    msg.content = _ANON_CONTENT
-                    msg_count += 1
-
-        orders = self._get_orders(identifier, identifier_type, db)
-        order_count = len(orders)
+            conv.customer_name = conv.customer_phone = conv.customer_email = DELETED
+            conv.state = {}
+            conv.session_id = f"deleted_{conv.id}"      # contains the phone number on WhatsApp
+            for m in conv.messages:                     # bot messages too: they repeat emails and orders
+                m.content = REMOVED
+                messages += 1
+            for h in conv.handoffs:
+                h.notes = ""
         for o in orders:
-            o.customer_name = _ANON_NAME
-            o.customer_phone = _ANON_PHONE
-            o.customer_email = _ANON_EMAIL
-
-        deletion = DataDeletionRequest(
-            customer_identifier=identifier,
-            identifier_type=identifier_type,
-            requested_by=requested_by,
-            status="completed",
-            conversations_anonymized=conv_count,
-            completed_at=datetime.now(timezone.utc),
-        )
-        db.add(deletion)
+            o.customer_name = o.customer_phone = o.customer_email = DELETED
+        db.add(DataDeletionRequest(
+            customer_identifier=mask(identifier), identifier_type=identifier_type, requested_by=requested_by,
+            status="completed", conversations_anonymized=len(conversations), completed_at=datetime.now(timezone.utc)))
         db.commit()
+        return {"conversations_anonymized": len(conversations), "messages_anonymized": messages,
+                "orders_anonymized": len(orders)}
 
-        log.info(
-            "GDPR anonymize: %s=%s — %d convs, %d msgs, %d orders",
-            identifier_type, identifier, conv_count, msg_count, order_count,
-        )
-        return {
-            "conversations_anonymized": conv_count,
-            "messages_anonymized": msg_count,
-            "orders_anonymized": order_count,
-        }
+    def delete_expired(self, db: Session, days: int) -> int:
+        """Deletes conversations that haven't been touched for `days` days. Runs daily."""
+        limit = datetime.now(timezone.utc) - timedelta(days=days)
+        expired = db.query(Conversation).filter(Conversation.updated_at < limit).all()
+        for conv in expired:
+            db.delete(conv)
+        db.commit()
+        if expired:
+            log.info("Retention: deleted %d conversations older than %d days", len(expired), days)
+        return len(expired)
 
     # ── Audit log ─────────────────────────────────────────────────────────────
 
-    def log_audit(
-        self,
-        db: Session,
-        admin_id: str,
-        action: str,
-        resource_type: Optional[str] = None,
-        resource_id: Optional[str] = None,
-        detail: str = "",
-    ) -> None:
-        from app.models.db_models import AuditLog
-        entry = AuditLog(
-            admin_id=admin_id,
-            action=action,
-            resource_type=resource_type,
-            resource_id=resource_id,
-            detail=detail,
-        )
-        db.add(entry)
+    def log_audit(self, db: Session, admin_id: str, action: str, resource_type: Optional[str] = None,
+                  resource_id: Optional[str] = None, detail: str = "") -> None:
+        db.add(AuditLog(admin_id=admin_id, action=action, resource_type=resource_type,
+                        resource_id=resource_id, detail=detail))
         db.commit()
 
     def get_audit_log(self, db: Session, limit: int = 100, offset: int = 0):
-        from app.models.db_models import AuditLog
-        return (
-            db.query(AuditLog)
-            .order_by(desc(AuditLog.created_at))
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return db.query(AuditLog).order_by(desc(AuditLog.created_at)).offset(offset).limit(limit).all()
 
     def get_deletion_requests(self, db: Session, limit: int = 50):
-        from app.models.db_models import DataDeletionRequest
-        return (
-            db.query(DataDeletionRequest)
-            .order_by(desc(DataDeletionRequest.created_at))
-            .limit(limit)
-            .all()
-        )
+        return db.query(DataDeletionRequest).order_by(desc(DataDeletionRequest.created_at)).limit(limit).all()
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
+    # ── Lookup ────────────────────────────────────────────────────────────────
 
-    def _get_conversations(self, identifier: str, identifier_type: str, db: Session):
-        from app.models.db_models import Conversation
-        if identifier_type == "phone":
-            return (
-                db.query(Conversation)
-                .filter(Conversation.customer_phone == identifier)
-                .all()
-            )
-        elif identifier_type == "session_id":
-            c = db.query(Conversation).filter_by(session_id=identifier).first()
-            return [c] if c else []
-        # email — no email field on Conversation, return empty
-        return []
+    def _conversations(self, identifier: str, kind: str, db: Session):
+        q = db.query(Conversation)
+        if kind == "phone":
+            return q.filter(Conversation.customer_phone == identifier).all()
+        if kind == "email":
+            return q.filter(func.lower(Conversation.customer_email) == identifier.lower()).all()
+        return q.filter(Conversation.session_id == identifier).all()
 
-    def _get_orders(self, identifier: str, identifier_type: str, db: Session):
-        from app.models.db_models import Order
-        if identifier_type == "email":
-            return db.query(Order).filter_by(customer_email=identifier).all()
-        elif identifier_type == "phone":
-            return db.query(Order).filter_by(customer_phone=identifier).all()
+    def _orders(self, identifier: str, kind: str, db: Session):
+        q = db.query(Order)
+        if kind == "email":
+            return q.filter(func.lower(Order.customer_email) == identifier.lower()).all()
+        if kind == "phone":
+            return q.filter(Order.customer_phone == identifier).all()
         return []
 
 

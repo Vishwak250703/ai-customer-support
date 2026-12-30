@@ -105,10 +105,10 @@ export function UsersPage() {
                 type="password"
                 className="input-base"
                 required
-                minLength={8}
+                minLength={10}
                 value={form.password}
                 onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                placeholder="Min 8 characters"
+                placeholder="At least 10 characters"
               />
             </div>
             <div className="flex gap-2 pt-1">

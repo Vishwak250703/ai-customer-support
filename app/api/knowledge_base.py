@@ -1,137 +1,83 @@
-"""
-Knowledge base management — FAQs and document ingestion.
-"""
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.orm import Session
+"""Knowledge base management. Every change is searchable immediately."""
 from typing import List
 
-from app.database import get_db
-from app.models.db_models import KBFAQ, KBDocument, DocSourceType
-from app.models.schemas import FAQCreate, FAQUpdate, FAQOut, KBDocumentOut
-from app.services.rag_service import rag_service
-from app.api.auth import get_current_user
-from app.utils.logger import get_logger
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
 
-log = get_logger(__name__)
+from app.api.auth import require
+from app.database import get_db
+from app.models.db_models import KBFAQ, KBDocument
+from app.models.schemas import FAQCreate, FAQOut, FAQUpdate, KBDocumentOut
+from app.services import kb_service
+
 router = APIRouter(prefix="/kb", tags=["knowledge-base"])
 
 
-# ── FAQs ──────────────────────────────────────────────────────────────────────
-
-@router.get("/faqs", response_model=List[FAQOut])
-def list_faqs(active_only: bool = False, db: Session = Depends(get_db)):
-    q = db.query(KBFAQ)
-    if active_only:
-        q = q.filter_by(is_active=True)
-    return q.order_by(KBFAQ.created_at.desc()).all()
+@router.get("/faqs", response_model=List[FAQOut], dependencies=[Depends(require("viewer"))])
+def list_faqs(db: Session = Depends(get_db)):
+    return db.query(KBFAQ).order_by(KBFAQ.category, KBFAQ.article, KBFAQ.language).all()
 
 
-@router.post("/faqs", response_model=FAQOut)
-def create_faq(
-    body: FAQCreate,
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
+@router.post("/faqs", response_model=FAQOut, dependencies=[Depends(require("agent"))])
+def create_faq(body: FAQCreate, db: Session = Depends(get_db)):
     faq = KBFAQ(**body.model_dump())
     db.add(faq)
     db.commit()
+    kb_service.reindex(db)
     db.refresh(faq)
-    # Index into vector store
-    rag_service.add_faq(faq.question, faq.answer, faq.id)
-    log.info("FAQ created and indexed: %s", faq.id)
     return faq
 
 
-@router.put("/faqs/{faq_id}", response_model=FAQOut)
-def update_faq(
-    faq_id: str,
-    body: FAQUpdate,
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
-    faq = db.query(KBFAQ).filter_by(id=faq_id).first()
+@router.put("/faqs/{faq_id}", response_model=FAQOut, dependencies=[Depends(require("agent"))])
+def update_faq(faq_id: str, body: FAQUpdate, db: Session = Depends(get_db)):
+    faq = db.get(KBFAQ, faq_id)
     if not faq:
         raise HTTPException(404, "FAQ not found")
-    for field, val in body.model_dump(exclude_none=True).items():
-        setattr(faq, field, val)
+    for key, value in body.model_dump(exclude_none=True).items():
+        setattr(faq, key, value)
     db.commit()
+    kb_service.reindex(db)
     db.refresh(faq)
-    # Re-index
-    rag_service.remove_source(faq_id)
-    if faq.is_active:
-        rag_service.add_faq(faq.question, faq.answer, faq.id)
     return faq
 
 
-@router.delete("/faqs/{faq_id}")
-def delete_faq(
-    faq_id: str,
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
-    faq = db.query(KBFAQ).filter_by(id=faq_id).first()
+@router.delete("/faqs/{faq_id}", dependencies=[Depends(require("agent"))])
+def delete_faq(faq_id: str, db: Session = Depends(get_db)):
+    faq = db.get(KBFAQ, faq_id)
     if not faq:
         raise HTTPException(404, "FAQ not found")
-    rag_service.remove_source(faq_id)
     db.delete(faq)
     db.commit()
+    kb_service.reindex(db)
     return {"deleted": faq_id}
 
 
-# ── Documents ─────────────────────────────────────────────────────────────────
-
-@router.get("/documents", response_model=List[KBDocumentOut])
-def list_documents(db: Session = Depends(get_db), _=Depends(get_current_user)):
+@router.get("/documents", response_model=List[KBDocumentOut], dependencies=[Depends(require("viewer"))])
+def list_documents(db: Session = Depends(get_db)):
     return db.query(KBDocument).order_by(KBDocument.created_at.desc()).all()
 
 
-@router.post("/documents/upload", response_model=KBDocumentOut)
-async def upload_document(
-    file: UploadFile = File(...),
-    title: str = Form(""),
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
-    title = title or file.filename or "Untitled"
-    content = await file.read()
-
-    doc = KBDocument(
-        title=title,
-        source_type=DocSourceType.pdf if file.filename.endswith(".pdf") else DocSourceType.text,
-        raw_content=content.decode("utf-8", errors="ignore") if not file.filename.endswith(".pdf") else "",
-    )
+@router.post("/documents/upload", response_model=KBDocumentOut, dependencies=[Depends(require("agent"))])
+def upload_document(file: UploadFile = File(...), title: str = Form(""), db: Session = Depends(get_db)):
+    name = file.filename or "Untitled"
+    try:
+        text = kb_service.extract_text(name, file.file.read(kb_service.MAX_UPLOAD_BYTES + 1))
+    except kb_service.UploadError as e:
+        raise HTTPException(400, str(e)) from None
+    doc = KBDocument(title=(title or name)[:200], source_type="pdf" if name.lower().endswith(".pdf") else "text", raw_content=text)
     db.add(doc)
     db.commit()
-    db.refresh(doc)
-
-    # Ingest into RAG
-    try:
-        if file.filename.endswith(".pdf"):
-            chunk_count = rag_service.ingest_pdf(content, title, doc.id)
-        else:
-            text = content.decode("utf-8", errors="ignore")
-            chunk_count = rag_service.ingest_text(text, title, doc.id)
-        doc.chunk_count = chunk_count
-        doc.is_indexed = True
-        db.commit()
-        log.info("Document '%s' indexed: %d chunks", title, chunk_count)
-    except Exception as e:
-        log.error("Indexing failed for '%s': %s", title, e)
-
+    kb_service.reindex(db)
     db.refresh(doc)
     return doc
 
 
-@router.delete("/documents/{doc_id}")
-def delete_document(
-    doc_id: str,
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
-    doc = db.query(KBDocument).filter_by(id=doc_id).first()
+@router.delete("/documents/{doc_id}", dependencies=[Depends(require("agent"))])
+def delete_document(doc_id: str, db: Session = Depends(get_db)):
+    doc = db.get(KBDocument, doc_id)
     if not doc:
         raise HTTPException(404, "Document not found")
-    rag_service.remove_source(doc_id)
     db.delete(doc)
     db.commit()
+    kb_service.reindex(db)
     return {"deleted": doc_id}

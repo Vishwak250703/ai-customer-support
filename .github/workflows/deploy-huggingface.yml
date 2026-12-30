@@ -1,0 +1,33 @@
+# Optional. Docker Spaces need a Hugging Face PRO account, so this runs only when you start it:
+# Actions > Deploy to Hugging Face > Run workflow
+# Needs the repository secret HF_TOKEN (a token with write access).
+name: Deploy to Hugging Face
+
+on:
+  workflow_dispatch:
+    inputs:
+      space:
+        description: Space to deploy to
+        default: Vishwak2507/ai-customer-support
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install "huggingface_hub>=1.0,<2"
+      # Spaces read their settings from the top of README.md. Added here, so GitHub's README stays clean.
+      - name: Add the Space settings
+        run: |
+          printf -- '---\ntitle: AI Customer Support\nemoji: 💬\ncolorFrom: green\ncolorTo: pink\nsdk: docker\napp_port: 7860\npinned: true\n---\n\n' > head.md
+          cat head.md README.md > new.md && mv new.md README.md && rm head.md
+      - name: Upload
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE: ${{ inputs.space }}
+        run: hf upload "$SPACE" . . --repo-type space --exclude ".git/*" --delete "*" --commit-message "Deploy ${GITHUB_SHA::7}"

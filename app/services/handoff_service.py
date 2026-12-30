@@ -1,187 +1,156 @@
 """
-Human handoff service — creates a Handoff record, updates conversation status,
-and sends an email alert in a background thread (non-blocking).
+Escalation to a human.
+
+The team is notified once we know how to reach the customer. Without that, an alert is noise nobody
+can act on, so the handoff waits as "awaiting_contact" and the chat asks for an email address.
+Safety and legal cases are the exception: they are sent immediately.
 """
-import smtplib
 import threading
-from email.mime.text import MIMEText
+import time
 from datetime import datetime, timezone
+from typing import Optional, Tuple
+
 from sqlalchemy.orm import Session
 
-from app.models.db_models import Handoff, Conversation, ConversationStatus
+from app import database
 from app.config import settings
+from app.core.replies import URGENT
+from app.models.db_models import (
+    Conversation,
+    ConversationStatus,
+    Handoff,
+    HandoffStatus,
+    NotificationDelivery,
+)
+from app.services import notifiers
+from app.services.notifiers import Ticket
 from app.utils.logger import get_logger
+from app.utils.rate_limiter import rate_limiter
 
 log = get_logger(__name__)
 
-HANDOFF_MESSAGES = {
-    "en": (
-        "I'm connecting you with a human support agent now. "
-        "Please hold on — someone will be with you shortly. "
-        "You can also reach us at {email}."
-    ),
-    "es": (
-        "Le estoy conectando con un agente humano. "
-        "Por favor espere — alguien le atenderá en breve."
-    ),
-    "fr": (
-        "Je vous mets en relation avec un agent humain. "
-        "Veuillez patienter — quelqu'un vous répondra bientôt."
-    ),
-    "ar": (
-        "جارٍ توصيلك بوكيل دعم بشري. يرجى الانتظار قليلاً."
-    ),
-}
-
-AFTER_HOURS_MESSAGES = {
-    "en": (
-        "Our support team is currently offline (business hours: "
-        "{start}:00–{end}:00 {tz}). "
-        "I've logged your request and an agent will follow up {next_open}."
-    ),
-    "es": (
-        "Nuestro equipo no está disponible ahora. "
-        "Hemos registrado su solicitud y un agente le responderá pronto."
-    ),
-}
-
-
-def _fmt_handoff_msg(language: str) -> str:
-    template = HANDOFF_MESSAGES.get(language, HANDOFF_MESSAGES["en"])
-    return template.format(email=settings.ALERT_EMAIL or "support@example.com")
-
-
-def _fmt_after_hours_msg(language: str, next_open: str) -> str:
-    template = AFTER_HOURS_MESSAGES.get(language, AFTER_HOURS_MESSAGES["en"])
-    return template.format(
-        start=settings.BUSINESS_HOURS_START,
-        end=settings.BUSINESS_HOURS_END,
-        tz=settings.BUSINESS_TIMEZONE,
-        next_open=next_open,
-    )
+RETRY_WAIT = (0, 2, 8)      # seconds before attempts 1, 2 and 3
+MAX_ALERTS_PER_HOUR = 60    # a public chat must not be able to flood the team. Urgent alerts always go out
 
 
 class HandoffService:
-    def create_handoff(
-        self,
-        db: Session,
-        session_id: str,
-        reason: str = "low_confidence",
-        language: str = "en",
-        is_business_hours: bool = True,
-        next_open: str = "soon",
-    ) -> dict:
-        conv = db.query(Conversation).filter_by(session_id=session_id).first()
-        if not conv:
-            return {"message": _fmt_handoff_msg(language), "handoff_id": None}
+    # ── Lifecycle ─────────────────────────────────────────────────────────────
 
-        # Don't create duplicate pending handoffs
-        existing = next(
-            (h for h in conv.handoffs if h.status == "pending"), None
-        )
-        if not existing:
-            handoff = Handoff(conversation_id=conv.id, reason=reason)
-            db.add(handoff)
-            conv.status = ConversationStatus.escalated
+    def open(self, db: Session, conv: Conversation, reason: str) -> Tuple[Handoff, bool]:
+        """Returns (handoff, is_new). One open handoff per conversation, no duplicates."""
+        has_contact = bool(conv.customer_email or conv.customer_phone)
+        current = next((h for h in conv.handoffs if h.status in HandoffStatus.OPEN), None)
+        if current:
+            if reason in URGENT and current.reason not in URGENT:
+                current.reason = reason
+                self._forget_deliveries(db, current)      # alert the team again, now as urgent
+            if has_contact and current.status == HandoffStatus.awaiting_contact:
+                current.status = HandoffStatus.pending
             db.commit()
-            db.refresh(handoff)
-            handoff_id = handoff.id
-            # Fire email alert in background — does NOT block the response
-            self._send_alert_async(
-                session_id=conv.session_id,
-                channel=str(conv.channel),
-                customer_name=conv.customer_name or "",
-                customer_phone=conv.customer_phone or "",
-                reason=reason,
-            )
-            # Create external helpdesk ticket in background (if configured)
-            from app.services.helpdesk_service import helpdesk_service
-            helpdesk_service.create_ticket_async(
-                handoff_id=handoff_id,
-                session_id=conv.session_id,
-                customer_name=conv.customer_name or "",
-                customer_phone=conv.customer_phone or "",
-                reason=reason,
-                channel=str(conv.channel),
-            )
-        else:
-            handoff_id = existing.id
+            return current, False
+        handoff = Handoff(conversation_id=conv.id, reason=reason,
+                          status=HandoffStatus.pending if has_contact else HandoffStatus.awaiting_contact)
+        db.add(handoff)
+        conv.status = ConversationStatus.escalated
+        db.commit()
+        db.refresh(conv)
+        return handoff, True
 
-        if is_business_hours:
-            msg = _fmt_handoff_msg(language)
-        else:
-            msg = _fmt_after_hours_msg(language, next_open)
+    def awaiting_contact(self, conv: Conversation) -> Optional[Handoff]:
+        return next((h for h in conv.handoffs if h.status == HandoffStatus.awaiting_contact), None)
 
-        return {
-            "message": msg,
-            "handoff_id": handoff_id,
-            "requires_handoff": True,
-        }
+    def needs_contact(self, handoff: Handoff) -> bool:
+        return handoff.status == HandoffStatus.awaiting_contact
 
-    def resolve_handoff(
-        self, db: Session, handoff_id: str, notes: str = "", assigned_to: str = ""
-    ) -> bool:
-        handoff = db.query(Handoff).filter_by(id=handoff_id).first()
+    def add_contact(self, db: Session, handoff: Handoff, email: str, name: str = "") -> None:
+        conv = handoff.conversation
+        conv.customer_email = email.lower()
+        conv.customer_name = name or conv.customer_name
+        handoff.status = HandoffStatus.pending
+        self._forget_deliveries(db, handoff)              # urgent alerts went out without a contact
+        db.commit()
+        self.notify(db, handoff)
+
+    def resolve(self, db: Session, handoff_id: str, notes: str, by: str) -> bool:
+        handoff = db.get(Handoff, handoff_id)
         if not handoff:
             return False
-        handoff.status = "resolved"
-        handoff.notes = notes
-        handoff.assigned_to = assigned_to
+        handoff.status, handoff.notes, handoff.assigned_to = HandoffStatus.resolved, notes, by
         handoff.resolved_at = datetime.now(timezone.utc)
         handoff.conversation.status = ConversationStatus.resolved
         db.commit()
         return True
 
-    # ── Email alert ───────────────────────────────────────────────────────────
+    # ── Notifications ─────────────────────────────────────────────────────────
 
-    def _send_alert_async(
-        self,
-        session_id: str,
-        channel: str,
-        customer_name: str,
-        customer_phone: str,
-        reason: str,
-    ) -> None:
-        """Send email alert in a daemon thread so it never blocks the response."""
-        t = threading.Thread(
-            target=self._send_alert,
-            args=(session_id, channel, customer_name, customer_phone, reason),
-            daemon=True,
+    def ticket(self, handoff: Handoff) -> Ticket:
+        conv = handoff.conversation
+        base = settings.PUBLIC_URL.rstrip("/")
+        return Ticket(
+            reference=handoff.reference, reason=handoff.reason, language=conv.language, channel=conv.channel,
+            customer=conv.customer_name or "", contact=conv.customer_email or conv.customer_phone or "",
+            order_number=(conv.state or {}).get("verified", ""),
+            transcript=[{"role": m.role, "content": m.content} for m in conv.messages[-12:]],
+            link=f"{base}/admin/conversations/{conv.id}" if base else "",
         )
-        t.start()
 
-    def _send_alert(
-        self,
-        session_id: str,
-        channel: str,
-        customer_name: str,
-        customer_phone: str,
-        reason: str,
-    ) -> None:
-        if not all([settings.SMTP_HOST, settings.SMTP_USER, settings.ALERT_EMAIL]):
+    def notify(self, db: Session, handoff: Handoff, retry: bool = False) -> None:
+        """Queues every configured channel that hasn't been alerted yet, then sends in background."""
+        if handoff.conversation.is_sample:
             return
-        try:
-            body = (
-                f"Human handoff requested\n\n"
-                f"Session : {session_id}\n"
-                f"Channel : {channel}\n"
-                f"Customer: {customer_name or 'Unknown'}\n"
-                f"Phone   : {customer_phone or 'N/A'}\n"
-                f"Reason  : {reason}\n"
-            )
-            msg = MIMEText(body)
-            msg["Subject"] = f"[Support] Handoff — {session_id[:8]}"
-            msg["From"] = settings.SMTP_USER
-            msg["To"] = settings.ALERT_EMAIL
+        if handoff.status == HandoffStatus.awaiting_contact and handoff.reason not in URGENT:
+            return
+        flooded = handoff.reason not in URGENT and not retry and not rate_limiter.allow("alerts", MAX_ALERTS_PER_HOUR, 3600)
+        queued = []
+        for notifier in notifiers.NOTIFIERS:
+            if not notifier.configured():
+                continue
+            row = next((d for d in handoff.deliveries if d.channel == notifier.name), None)
+            if row and not (retry and row.status == "failed"):
+                continue
+            if not row:
+                row = NotificationDelivery(handoff_id=handoff.id, channel=notifier.name)
+                db.add(row)
+            row.status, row.error = ("failed", "hourly alert limit reached") if flooded else ("pending", "")
+            db.commit()
+            if flooded:
+                continue
+            queued.append((notifier, row.id))
+        if queued:
+            db.refresh(handoff)
+            self._run_in_background(queued, self.ticket(handoff), handoff.id)
 
-            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-                server.starttls()
-                server.login(settings.SMTP_USER, settings.SMTP_PASS)
-                server.sendmail(settings.SMTP_USER, settings.ALERT_EMAIL, msg.as_string())
+    def _run_in_background(self, queued, ticket: Ticket, handoff_id: str) -> None:
+        for notifier, delivery_id in queued:
+            threading.Thread(target=self._deliver, args=(notifier, delivery_id, ticket, handoff_id), daemon=True).start()
 
-            log.info("Handoff alert sent to %s", settings.ALERT_EMAIL)
-        except Exception as e:
-            log.warning("Email alert failed: %s", e)
+    def _deliver(self, notifier, delivery_id: str, ticket: Ticket, handoff_id: str) -> None:
+        error, result = "", None
+        for attempt, wait in enumerate(RETRY_WAIT, 1):
+            time.sleep(wait)
+            try:
+                result = notifier.send(ticket)
+                error = ""
+                break
+            except Exception as e:
+                # Only the type and status: exception texts can contain the webhook URL
+                error = str(e)[:200] if isinstance(e, RuntimeError) else type(e).__name__
+                log.warning("%s alert for %s failed (attempt %d): %s", notifier.name, ticket.reference, attempt, error)
+        with database.SessionLocal() as db:
+            row = db.get(NotificationDelivery, delivery_id)
+            if not row:
+                return
+            row.status, row.error, row.attempts = ("failed" if error else "sent"), error, (row.attempts or 0) + attempt
+            if isinstance(result, dict):
+                handoff = db.get(Handoff, handoff_id)
+                handoff.external_ticket_id, handoff.external_ticket_url = result["id"], result["url"]
+                handoff.helpdesk_provider = result["provider"]
+            db.commit()
+
+    def _forget_deliveries(self, db: Session, handoff: Handoff) -> None:
+        for d in list(handoff.deliveries):
+            if d.channel in ("slack", "email"):           # a helpdesk ticket must not be duplicated
+                handoff.deliveries.remove(d)
 
 
 handoff_service = HandoffService()

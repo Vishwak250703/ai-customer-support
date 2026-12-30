@@ -1,15 +1,44 @@
-from pydantic import BaseModel, EmailStr, field_validator
-from typing import Optional, List, Any
 from datetime import datetime
-from enum import Enum
+from typing import Annotated, List, Literal, Optional
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+# Only ids made by /chat/session. Guessable ids such as "wa_<phone>" must not work here.
+SessionId = Annotated[str, Field(pattern=r"^web_[0-9a-f]{32}$")]
 
 
-# ─── Auth ─────────────────────────────────────────────────────────────────────
+# ── Chat ──────────────────────────────────────────────────────────────────────
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)   # the friendly limit is in the engine
+    session_id: Optional[SessionId] = None
+    language: Optional[Literal["de", "en"]] = None
 
+    @field_validator("message")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Message is empty")
+        return v
+
+
+class SessionIn(BaseModel):
+    session_id: SessionId
+
+
+class ContactIn(BaseModel):
+    session_id: SessionId
+    email: EmailStr
+    name: str = Field("", max_length=80)
+
+
+class FeedbackIn(BaseModel):
+    session_id: SessionId
+    message_id: str
+    helpful: bool
+
+
+# ── Accounts ──────────────────────────────────────────────────────────────────
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -17,7 +46,29 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
-class AdminUserOut(BaseModel):
+class UserOut(BaseModel):
+    email: str
+    role: str
+    full_name: str
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=10, max_length=72)
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=72)
+    full_name: str = ""
+    role: Literal["agent", "admin"] = "agent"
+
+
+class _Row(BaseModel):
+    model_config = {"from_attributes": True}
+
+
+class AdminUserOut(_Row):
     id: str
     email: str
     full_name: str
@@ -25,119 +76,111 @@ class AdminUserOut(BaseModel):
     is_active: bool
     created_at: datetime
 
-    model_config = {"from_attributes": True}
+
+# ── Conversations and handoffs ────────────────────────────────────────────────
+
+class MessageOut(_Row):
+    id: str
+    role: str
+    content: str
+    intent: Optional[str]
+    outcome: Optional[str]
+    answered_by: Optional[str]
+    model: Optional[str]
+    sources: Optional[list]
+    first_token_ms: Optional[int]
+    helpful: Optional[bool]
+    created_at: datetime
 
 
-# ─── Chat ─────────────────────────────────────────────────────────────────────
-
-class ChatMessage(BaseModel):
-    message: str
-    session_id: Optional[str] = None
-    channel: str = "web"
-    language: Optional[str] = None
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
-
-
-class ChatResponse(BaseModel):
-    session_id: str
-    message: str
-    intent: str = "general"
-    confidence: float = 1.0
-    requires_handoff: bool = False
-    sentiment: str = "neutral"
-    language: str = "en"
-    suggestions: List[str] = []
-    sources: List[str] = []
-
-
-# ─── WebSocket events ─────────────────────────────────────────────────────────
-
-class WSEventType(str, Enum):
-    message = "message"
-    typing = "typing"
-    handoff = "handoff"
-    error = "error"
-    connected = "connected"
-    stream_start = "stream_start"
-    stream_token = "stream_token"
-    stream_end = "stream_end"
-
-
-class WSMessage(BaseModel):
-    type: WSEventType
-    data: Any = None
-
-
-# ─── Conversations ────────────────────────────────────────────────────────────
-
-class ConversationOut(BaseModel):
+class ConversationOut(_Row):
     id: str
     session_id: str
     channel: str
     status: str
     language: str
-    sentiment_score: float
     dominant_intent: str
     customer_name: str
     customer_phone: str
+    customer_email: Optional[str] = ""
+    is_sample: Optional[bool] = False
     created_at: datetime
     updated_at: datetime
     message_count: int = 0
-
-    model_config = {"from_attributes": True}
-
-
-class MessageOut(BaseModel):
-    id: str
-    role: str
-    content: str
-    intent: str
-    confidence: float
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
 
 
 class ConversationDetailOut(ConversationOut):
     messages: List[MessageOut] = []
 
 
-# ─── Knowledge Base ───────────────────────────────────────────────────────────
+class StatusUpdate(BaseModel):
+    status: Literal["active", "escalated", "resolved", "closed"]
+
+
+class DeliveryOut(_Row):
+    channel: str
+    status: str
+    attempts: int
+    error: str
+
+
+class HandoffOut(_Row):
+    id: str
+    reference: str
+    conversation_id: str
+    reason: str
+    status: str
+    assigned_to: Optional[str]
+    notes: Optional[str]
+    external_ticket_id: Optional[str]
+    external_ticket_url: Optional[str]
+    helpdesk_provider: Optional[str]
+    created_at: datetime
+    resolved_at: Optional[datetime]
+    deliveries: List[DeliveryOut] = []
+    customer: str = ""
+    contact: str = ""
+    question: str = ""
+    is_sample: bool = False
+
+
+class HandoffResolve(BaseModel):
+    notes: str = Field("", max_length=2000)
+
+
+# ── Knowledge base ────────────────────────────────────────────────────────────
 
 class FAQCreate(BaseModel):
-    question: str
-    answer: str
-    category: str = "general"
-
-    @field_validator("question", "answer")
-    @classmethod
-    def not_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v.strip()
+    question: str = Field(min_length=3, max_length=300)
+    answer: str = Field(min_length=3, max_length=2000)
+    language: Literal["de", "en"] = "de"
+    keywords: str = Field("", max_length=500)
+    category: str = Field("general", max_length=40)
 
 
 class FAQUpdate(BaseModel):
-    question: Optional[str] = None
-    answer: Optional[str] = None
-    category: Optional[str] = None
+    question: Optional[str] = Field(None, min_length=3, max_length=300)
+    answer: Optional[str] = Field(None, min_length=3, max_length=2000)
+    language: Optional[Literal["de", "en"]] = None
+    keywords: Optional[str] = Field(None, max_length=500)
+    category: Optional[str] = Field(None, max_length=40)
     is_active: Optional[bool] = None
 
 
-class FAQOut(BaseModel):
+class FAQOut(_Row):
     id: str
+    article: Optional[str]
+    language: Optional[str]
     question: str
     answer: str
+    keywords: Optional[str]
     category: str
     is_active: bool
     hits: int
     created_at: datetime
 
-    model_config = {"from_attributes": True}
 
-
-class KBDocumentOut(BaseModel):
+class KBDocumentOut(_Row):
     id: str
     title: str
     source_type: str
@@ -145,93 +188,38 @@ class KBDocumentOut(BaseModel):
     is_indexed: bool
     created_at: datetime
 
-    model_config = {"from_attributes": True}
 
-
-# ─── Analytics ────────────────────────────────────────────────────────────────
-
-class AnalyticsSummary(BaseModel):
-    total_conversations: int
-    active_conversations: int
-    resolved_conversations: int
-    escalated_conversations: int
-    avg_sentiment: float
-    total_messages: int
-    handoff_rate: float
-    top_intents: List[dict]
-    conversations_by_day: List[dict]
-    channel_breakdown: dict
-
-
-# ─── Handoff ──────────────────────────────────────────────────────────────────
-
-class HandoffOut(BaseModel):
-    id: str
-    conversation_id: str
-    reason: str
-    status: str
-    assigned_to: Optional[str]
-    notes: str
-    external_ticket_id: Optional[str] = None
-    external_ticket_url: Optional[str] = None
-    helpdesk_provider: Optional[str] = None
-    created_at: datetime
-    resolved_at: Optional[datetime]
-
-    model_config = {"from_attributes": True}
-
-
-class HandoffResolve(BaseModel):
-    notes: str = ""
-    assigned_to: Optional[str] = None
-
-
-# ─── Settings ─────────────────────────────────────────────────────────────────
-
-class SettingsOut(BaseModel):
-    business_name: str
-    business_hours_start: int
-    business_hours_end: int
-    business_timezone: str
-    confidence_threshold: float
-    ai_model: str
-    fast_ai_model: str
-    whatsapp_phone_id: str
-    whatsapp_verify_token: str
-    alert_email: str
-    rate_limit_per_minute: int
-    # Helpdesk
-    helpdesk_provider: str
-    zendesk_subdomain: str
-    zendesk_email: str
-    freshdesk_domain: str
-
+# ── Settings ──────────────────────────────────────────────────────────────────
 
 class SettingsUpdate(BaseModel):
-    business_name: Optional[str] = None
-    business_hours_start: Optional[int] = None
-    business_hours_end: Optional[int] = None
+    business_name: Optional[str] = Field(None, min_length=1, max_length=80)
+    business_hours_start: Optional[int] = Field(None, ge=0, le=23)
+    business_hours_end: Optional[int] = Field(None, ge=1, le=24)
     business_timezone: Optional[str] = None
-    confidence_threshold: Optional[float] = None
-    ai_model: Optional[str] = None
-    fast_ai_model: Optional[str] = None
-    whatsapp_token: Optional[str] = None      # write-only, not returned in SettingsOut
-    whatsapp_phone_id: Optional[str] = None
-    whatsapp_verify_token: Optional[str] = None
-    alert_email: Optional[str] = None
-    rate_limit_per_minute: Optional[int] = None
-    # Helpdesk (tokens are write-only)
-    helpdesk_provider: Optional[str] = None
-    zendesk_subdomain: Optional[str] = None
-    zendesk_email: Optional[str] = None
-    zendesk_api_token: Optional[str] = None   # write-only
-    freshdesk_domain: Optional[str] = None
-    freshdesk_api_key: Optional[str] = None   # write-only
+    alert_email: Optional[EmailStr] = None
+    rate_limit_per_minute: Optional[int] = Field(None, ge=1, le=200)
+
+    @field_validator("business_timezone")
+    @classmethod
+    def known_timezone(cls, v):
+        from zoneinfo import ZoneInfo
+
+        if v is not None:
+            try:
+                ZoneInfo(v)
+            except Exception:
+                raise ValueError("Unknown timezone") from None
+        return v
 
 
-# ─── GDPR ─────────────────────────────────────────────────────────────────────
+# ── GDPR ──────────────────────────────────────────────────────────────────────
 
-class AuditLogOut(BaseModel):
+class GDPRRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=200)
+    identifier_type: Literal["phone", "session_id", "email"] = "email"
+
+
+class AuditLogOut(_Row):
     id: str
     admin_id: Optional[str]
     action: str
@@ -240,10 +228,8 @@ class AuditLogOut(BaseModel):
     detail: str
     created_at: datetime
 
-    model_config = {"from_attributes": True}
 
-
-class DataDeletionRequestOut(BaseModel):
+class DataDeletionRequestOut(_Row):
     id: str
     customer_identifier: str
     identifier_type: str
@@ -252,15 +238,3 @@ class DataDeletionRequestOut(BaseModel):
     conversations_anonymized: int
     created_at: datetime
     completed_at: Optional[datetime]
-
-    model_config = {"from_attributes": True}
-
-
-class GDPRDeleteRequest(BaseModel):
-    identifier: str
-    identifier_type: str = "phone"   # phone | session_id | email
-
-
-class GDPRExportRequest(BaseModel):
-    identifier: str
-    identifier_type: str = "phone"

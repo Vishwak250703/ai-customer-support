@@ -9,15 +9,20 @@ import {
 } from '../../api/client'
 import { FAQ, KBDocument } from '../../types'
 import { cn } from '../../utils/cn'
+import { useCan } from '../../store/useStore'
 import toast from 'react-hot-toast'
 
+const EMPTY = { question: '', answer: '', category: 'general', language: 'de', keywords: '' }
+
 export function KnowledgeBaseEditor() {
+  const canEdit = useCan('agent')
+  const [lang, setLang] = useState('de')
   const [faqs, setFaqs] = useState<FAQ[]>([])
   const [docs, setDocs] = useState<KBDocument[]>([])
   const [tab, setTab] = useState<'faqs' | 'docs'>('faqs')
   const [editing, setEditing] = useState<string | null>(null)
   const [showAddFAQ, setShowAddFAQ] = useState(false)
-  const [newFAQ, setNewFAQ] = useState({ question: '', answer: '', category: 'general' })
+  const [newFAQ, setNewFAQ] = useState(EMPTY)
   const [editForm, setEditForm] = useState<Partial<FAQ>>({})
   const [uploading, setUploading] = useState(false)
 
@@ -38,7 +43,7 @@ export function KnowledgeBaseEditor() {
       await createFAQ(newFAQ)
       toast.success('FAQ created and indexed!')
       setShowAddFAQ(false)
-      setNewFAQ({ question: '', answer: '', category: 'general' })
+      setNewFAQ(EMPTY)
       loadData()
     } catch (e: any) {
       toast.error(e.message)
@@ -68,7 +73,8 @@ export function KnowledgeBaseEditor() {
   }
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: { 'application/pdf': ['.pdf'], 'text/plain': ['.txt'] },
+    accept: { 'application/pdf': ['.pdf'], 'text/plain': ['.txt', '.md'] },
+    disabled: !canEdit,
     multiple: false,
     onDrop: async ([file]) => {
       if (!file) return
@@ -77,8 +83,8 @@ export function KnowledgeBaseEditor() {
         await uploadDocument(file, file.name)
         toast.success(`"${file.name}" uploaded and indexed!`)
         loadData()
-      } catch {
-        toast.error('Upload failed')
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Upload failed')
       } finally {
         setUploading(false)
       }
@@ -107,14 +113,18 @@ export function KnowledgeBaseEditor() {
 
       {tab === 'faqs' && (
         <div className="space-y-3">
-          {/* Add FAQ */}
-          <button
-            onClick={() => setShowAddFAQ(!showAddFAQ)}
-            className="btn-primary"
-          >
-            <Plus className="w-4 h-4" />
-            Add FAQ
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {canEdit && (
+              <button onClick={() => { setNewFAQ({ ...EMPTY, language: lang }); setShowAddFAQ(!showAddFAQ) }} className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Add FAQ
+              </button>
+            )}
+            <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)} className="input-base !w-36">
+              <option value="de">German</option>
+              <option value="en">English</option>
+            </select>
+          </div>
 
           {showAddFAQ && (
             <div className="card p-4 border-brand-200 border-2 space-y-3">
@@ -130,6 +140,12 @@ export function KnowledgeBaseEditor() {
                 value={newFAQ.answer}
                 onChange={(e) => setNewFAQ({ ...newFAQ, answer: e.target.value })}
                 className="input-base resize-none"
+              />
+              <input
+                placeholder="Other ways customers ask this, separated by commas"
+                value={newFAQ.keywords}
+                onChange={(e) => setNewFAQ({ ...newFAQ, keywords: e.target.value })}
+                className="input-base"
               />
               <div className="flex items-center gap-2">
                 <input
@@ -149,7 +165,7 @@ export function KnowledgeBaseEditor() {
             </div>
           )}
 
-          {faqs.map((faq) => (
+          {faqs.filter((f) => f.language === lang).map((faq) => (
             <div key={faq.id} className="card p-4">
               {editing === faq.id ? (
                 <div className="space-y-2">
@@ -183,7 +199,7 @@ export function KnowledgeBaseEditor() {
                         <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
                           {faq.category}
                         </span>
-                        <span className="text-xs text-gray-400">{faq.hits} hits</span>
+                        <span className="text-xs text-gray-500">Used {faq.hits} times</span>
                         {!faq.is_active && (
                           <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">
                             Inactive
@@ -191,20 +207,22 @@ export function KnowledgeBaseEditor() {
                         )}
                       </div>
                     </div>
-                    <div className="flex gap-1 flex-shrink-0">
+                    {canEdit && <div className="flex gap-1 flex-shrink-0">
                       <button
+                        aria-label="Edit"
                         onClick={() => { setEditing(faq.id); setEditForm({}) }}
                         className="p-1.5 text-gray-400 hover:text-brand-600 transition-colors"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
                       <button
+                        aria-label="Delete"
                         onClick={() => handleDeleteFAQ(faq.id)}
                         className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               )}
@@ -233,8 +251,8 @@ export function KnowledgeBaseEditor() {
               <p className="text-brand-600 font-medium">Drop the file here</p>
             ) : (
               <>
-                <p className="text-gray-700 font-medium">Drag & drop a PDF or TXT file</p>
-                <p className="text-gray-400 text-sm mt-1">or click to browse</p>
+                <p className="text-gray-700 font-medium">{canEdit ? 'Drop a PDF, TXT or MD file here, or click to choose one' : 'Documents can be added with an account'}</p>
+                <p className="text-gray-500 text-sm mt-1">Up to 5 MB</p>
               </>
             )}
           </div>
@@ -251,11 +269,12 @@ export function KnowledgeBaseEditor() {
                   {doc.is_indexed ? (
                     <span className="text-green-600">Indexed</span>
                   ) : (
-                    <span className="text-amber-600">Indexing…</span>
+                    <span className="text-amber-600">Not indexed</span>
                   )}
                 </p>
               </div>
-              <button
+              {canEdit && <button
+                aria-label="Delete document"
                 onClick={async () => {
                   if (!confirm('Delete this document?')) return
                   await deleteDocument(doc.id)
@@ -265,7 +284,7 @@ export function KnowledgeBaseEditor() {
                 className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
-              </button>
+              </button>}
             </div>
           ))}
         </div>

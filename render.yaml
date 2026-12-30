@@ -1,0 +1,34 @@
+# Render blueprint: New > Blueprint > pick this repository.
+# Free plan: 512 MB RAM, sleeps after 15 minutes without visitors, wakes up in about a minute,
+# and loses its files on every restart. The demo re-creates its data, so that's fine here.
+# A real client needs a paid plan and PostgreSQL (DATABASE_URL).
+services:
+  - type: web
+    name: ai-customer-support
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass     # deploys main only when CI is green
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: GROQ_API_KEY
+        sync: false                   # Render asks for these when you create the blueprint
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional alerts. SMTP ports are blocked on the free plan, so email goes through Resend.
+      - key: SLACK_WEBHOOK_URL
+        sync: false
+      - key: ALERT_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: PUBLIC_URL
+        sync: false

@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import { getConversations, exportConversationsCSV } from '../../api/client'
 import { Conversation } from '../../types'
 import { cn } from '../../utils/cn'
+import { useCan } from '../../store/useStore'
 import toast from 'react-hot-toast'
 
 const statusColors: Record<string, string> = {
@@ -14,13 +15,8 @@ const statusColors: Record<string, string> = {
   closed: 'bg-red-100 text-red-700',
 }
 
-const sentimentEmoji: Record<string, string> = {
-  positive: '😊',
-  negative: '😞',
-  neutral: '😐',
-}
-
 export function ConversationList() {
+  const canExport = useCan('agent')
   const [convs, setConvs] = useState<Conversation[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
@@ -62,22 +58,24 @@ export function ConversationList() {
               <RefreshCw className="w-4 h-4" />
               Refresh
             </button>
-            <button
-              onClick={() => exportConversationsCSV({ status: statusFilter || undefined })}
-              className="btn-secondary"
-            >
-              <Download className="w-4 h-4" />
-              Export CSV
-            </button>
+            {canExport && (
+              <button
+                onClick={() => exportConversationsCSV({ status: statusFilter || undefined })}
+                className="btn-secondary"
+              >
+                <Download className="w-4 h-4" />
+                Export CSV
+              </button>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <form onSubmit={handleSearch} className="flex-1 flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search by name, phone, session ID…"
+                placeholder="Search by name, email, phone or topic"
                 className="input-base pl-9 w-full"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -141,7 +139,7 @@ export function ConversationList() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <p className="font-medium text-sm text-gray-900 truncate">
-                    {conv.customer_name || `Session ${conv.session_id.slice(0, 8)}`}
+                    {conv.customer_name || `Visitor ${conv.id.slice(0, 6)}`}
                   </p>
                   <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', statusColors[conv.status])}>
                     {conv.status}
@@ -152,16 +150,14 @@ export function ConversationList() {
                 </div>
                 <p className="text-xs text-gray-500 flex items-center gap-3">
                   <span>{conv.message_count} messages</span>
-                  <span>Intent: {conv.dominant_intent}</span>
-                  <span>Lang: {conv.language}</span>
+                  <span>{conv.dominant_intent.replace(/_/g, ' ')}</span>
+                  <span>{conv.language.toUpperCase()}</span>
+                  {conv.is_sample && <span>Sample</span>}
                 </p>
               </div>
               <div className="text-right flex-shrink-0">
                 <p className="text-xs text-gray-400">
                   {format(new Date(conv.updated_at), 'MMM d, HH:mm')}
-                </p>
-                <p className="text-sm mt-1">
-                  {conv.sentiment_score > 0.2 ? '😊' : conv.sentiment_score < -0.2 ? '😞' : '😐'}
                 </p>
               </div>
             </Link>
