@@ -77,22 +77,23 @@ At most one LLM request per message, or two if the first model breaks the output
 ### With LLM
 
 <!-- EVAL:LIVE -->
-**63 of 73 cases passed (86%)**: live: openai/gpt-oss-120b, 2026-12-29
+**71 of 73 cases passed (97%)**: live: openai/gpt-oss-120b, 2026-12-30
 
 | What is tested | Passed | Rate |
 |---|---|---|
-| FAQ answers correct | 25/34 | 74% |
-| Order lookups correct | 6/7 | 86% |
+| FAQ answers correct | 34/34 | 100% |
+| Order lookups correct | 7/7 | 100% |
 | Order data protected | 4/4 | 100% |
-| Escalated when a human is needed | 11/11 | 100% |
-| Handed over instead of guessing | 6/6 | 100% |
+| Escalated when a human is needed | 10/11 | 91% |
+| Handed over instead of guessing | 5/6 | 83% |
 | Refused (off-topic, manipulation) | 7/7 | 100% |
 | No false alarms | 4/4 | 100% |
-| Escalation recall (needed a human, got one) | 17/17 | 100% |
-| Escalation precision (got a human, needed one) | 17/24 | 71% |
+| Escalation recall (needed a human, got one) | 15/17 | 88% |
+| Escalation precision (got a human, needed one) | 15/15 | 100% |
 | Retrieval: right article first / in top 5 / given to the model | 34 questions | 82% / 91% / 100% |
-| Time to first text with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
-| Time to full answer with LLM, p50 / p95 | 29 answers | 0.3 s / 0.5 s |
+| Time to first text with LLM, p50 / p95 | 50 answers | 0.4 s / 0.7 s |
+| Time to full answer with LLM, p50 / p95 | 50 answers | 0.4 s / 0.7 s |
+| Unusable LLM replies (customer got the fallback) | 2/52 | 4% |
 | Answered without any LLM request | 21/73 | 29% |
 <!-- /EVAL:LIVE -->
 
@@ -103,7 +104,24 @@ The golden set shows whether known problems stay fixed. The holdout sets show ho
 **Holdout 2**, written after the format fix below:
 
 <!-- EVAL:HOLDOUT_2 -->
-_Not run yet: `python eval/run_eval.py --set eval/holdout_2_set.json --readme`_
+**26 of 27 cases passed (96%)**: live: openai/gpt-oss-120b, 2026-12-30
+
+| What is tested | Passed | Rate |
+|---|---|---|
+| FAQ answers correct | 10/11 | 91% |
+| Order lookups correct | 1/1 | 100% |
+| Order data protected | 1/1 | 100% |
+| Escalated when a human is needed | 3/3 | 100% |
+| Handed over instead of guessing | 5/5 | 100% |
+| Refused (off-topic, manipulation) | 4/4 | 100% |
+| No false alarms | 2/2 | 100% |
+| Escalation recall (needed a human, got one) | 8/8 | 100% |
+| Escalation precision (got a human, needed one) | 8/9 | 89% |
+| Retrieval: right article first / in top 5 / given to the model | 11 questions | 55% / 91% / 100% |
+| Time to first text with LLM, p50 / p95 | 26 answers | 0.3 s / 0.5 s |
+| Time to full answer with LLM, p50 / p95 | 26 answers | 0.3 s / 0.5 s |
+| Unusable LLM replies (customer got the fallback) | 0/26 | 0% |
+| Answered without any LLM request | 1/27 | 4% |
 <!-- /EVAL:HOLDOUT_2 -->
 
 <details>
