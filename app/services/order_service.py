@@ -10,11 +10,12 @@ Nothing else needs to change.
 from __future__ import annotations
 
 import hmac
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
 from app.models.db_models import Order
+from app.shop import get_shop
 
 
 def _digits(phone: str) -> str:
@@ -59,7 +60,7 @@ class OrderService:
 
     def seed_demo_orders(self, db: Session, orders: list) -> int:
         """Dates are relative to today, so the demo never looks outdated. Real orders stay untouched."""
-        now = datetime.now(timezone.utc)
+        now, today = datetime.now(timezone.utc), get_shop().hours.now().date()
         for item in orders:
             data = dict(item)
             placed, eta = data.pop("placed_days_ago"), data.pop("eta_days")
@@ -72,14 +73,21 @@ class OrderService:
             for key, value in data.items():
                 setattr(order, key, value)
             order.created_at = now - timedelta(days=placed, hours=2)
-            order.estimated_delivery = _workday(now + timedelta(days=eta), eta).date().isoformat() if eta is not None else ""
+            order.estimated_delivery = ""
+            if eta is not None:
+                delivery = _workday(today + timedelta(days=eta), eta)
+                order.estimated_delivery = delivery.isoformat()
+                # Moved back over Easter, a parcel must not arrive before it was ordered
+                order.created_at = min(order.created_at, now + timedelta(days=(delivery - today).days - 1))
         db.commit()
         return len(orders)
 
 
-def _workday(day: datetime, direction: int) -> datetime:
+def _workday(day: date, direction: int) -> date:
+    """The nearest day with parcel delivery: no weekends, no public holidays."""
+    hours = get_shop().hours
     step = timedelta(days=1 if direction >= 0 else -1)
-    while day.weekday() >= 5:
+    while day.weekday() >= 5 or hours.is_holiday(day):
         day += step
     return day
 

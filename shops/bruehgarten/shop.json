@@ -12,7 +12,7 @@
   "accent": "#7A1F4B",
   "order_prefix": "BG",
   "order_digits": 5,
-  "hours": { "timezone": "Europe/Berlin", "open": 9, "close": 17, "days": [0, 1, 2, 3, 4] },
+  "hours": { "timezone": "Europe/Berlin", "open": 9, "close": 17, "days": [0, 1, 2, 3, 4], "holidays": "DE-BE" },
   "greeting": {
     "de": "Hallo! Ich bin der KI-Assistent von Brühgarten. Ich helfe bei Bestellungen, Versand, Rückgabe und Kaffeefragen.",
     "en": "Hi! I'm the Brühgarten AI assistant. I can help with orders, shipping, returns and coffee questions."

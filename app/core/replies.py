@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Optional
 
-from app.shop import DAY_NAMES, Shop
+from app.shop import Shop, day_and_date
 
 TEXTS = {
     "greeting": {
@@ -103,11 +103,9 @@ def escalation(reason: str, lang: str, shop: Shop, contact: str) -> str:
 
 def format_day(iso: str, lang: str) -> str:
     try:
-        d = date.fromisoformat(iso)
+        return day_and_date(date.fromisoformat(iso), lang)
     except (TypeError, ValueError):
         return ""
-    day = DAY_NAMES[lang][d.weekday()]
-    return f"{day}, {d.day:02d}.{d.month:02d}." if lang == "de" else f"{day}, {d.day} {d.strftime('%B')}"
 
 
 def order_status(order: dict, lang: str) -> str:

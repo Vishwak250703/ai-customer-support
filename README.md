@@ -4,7 +4,9 @@
 
 [![CI](https://github.com/Vishwak250703/ai-customer-support/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishwak250703/ai-customer-support/actions/workflows/ci.yml)
 
-🚀 **Live demo:** coming soon <!-- LIVE_URL -->
+🚀 **Live demo:** https://ai-customer-support-3y6c.onrender.com <!-- LIVE_URL -->
+
+_The first load can take about a minute, because the free server sleeps when nobody is using it._
 
 ![Demo shop: a customer reports an electric shock, and the team gets the alert](docs/demo.png)
 
@@ -226,7 +228,7 @@ Optional: `data-lang="de"`, `data-accent="#0a5c8a"`, `data-position="left"`, `da
 
 ## Set it up for a new client
 
-1. Copy `shops/bruehgarten` to `shops/<client>` and edit `shop.json` (name, hours, colour, greeting) and `kb.json` (the FAQ). Leave out `orders.json`.
+1. Copy `shops/bruehgarten` to `shops/<client>` and edit `shop.json` (name, hours, public holidays, colour, greeting) and `kb.json` (the FAQ). Leave out `orders.json`.
 2. Set `SHOP_ID=<client>`, `DEMO_MODE=false`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SECRET_KEY`, `PUBLIC_URL` and a PostgreSQL `DATABASE_URL`.
 3. Add Slack or email, then send a test alert from the dashboard settings.
 4. Connect the shop system in `app/services/order_service.py` (Shopify, WooCommerce, ERP). It's the only file that knows where orders come from.
@@ -243,7 +245,7 @@ Optional: `data-lang="de"`, `data-accent="#0a5c8a"`, `data-position="left"`, `da
 ## Tests
 
 ```powershell
-pytest -q                                  # 277 tests, offline
+pytest -q                                  # 311 tests, offline
 ruff check .
 python eval/run_eval.py --offline          # no key needed
 python eval/run_eval.py --readme           # with LLM, about 10 minutes on Groq's free tier
