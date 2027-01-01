@@ -1,18 +1,25 @@
 """Loads the shop profile: everything that is specific to one client."""
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List
 from zoneinfo import ZoneInfo
 
 from app.config import ROOT, settings
+from app.holidays import REGIONS, public_holidays
 
 DAY_NAMES = {
     "de": ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
     "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
 }
+
+
+def day_and_date(d: date, lang: str) -> str:
+    """'Montag, 04.01.', 'Monday, 4 January'."""
+    day = DAY_NAMES[lang][d.weekday()]
+    return f"{day}, {d.day:02d}.{d.month:02d}." if lang == "de" else f"{day}, {d.day} {d.strftime('%B')}"
 
 
 @dataclass
@@ -21,25 +28,38 @@ class Hours:
     open: int = 9
     close: int = 17
     days: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])
+    holidays: str = ""   # "DE" (nationwide), "DE-BE" (Berlin) or "" to ignore public holidays
+
+    def __post_init__(self) -> None:
+        if self.holidays and self.holidays not in REGIONS:
+            raise ValueError(f"Unknown holidays region {self.holidays!r} in shop.json. Use one of: {', '.join(REGIONS)}")
+
+    def is_holiday(self, day: date) -> bool:
+        return date(day.year, day.month, day.day) in public_holidays(self.holidays, day.year)
+
+    def _opens_on(self, day: date) -> bool:
+        return day.weekday() in self.days and not self.is_holiday(day)
 
     def now(self) -> datetime:
         return datetime.now(ZoneInfo(self.timezone))
 
     def is_open(self, now: datetime | None = None) -> bool:
         now = now or self.now()
-        return now.weekday() in self.days and self.open <= now.hour < self.close
+        return self._opens_on(now) and self.open <= now.hour < self.close
 
     def next_open(self, lang: str = "en", now: datetime | None = None) -> str:
-        """'heute um 9 Uhr', 'on Monday at 9:00'. Skips weekends (v1 promised Saturdays)."""
+        """'heute um 9 Uhr', 'on Monday at 9:00'. Skips weekends (v1 promised Saturdays) and public holidays."""
         now = now or self.now()
-        for offset in range(8):
+        for offset in range(60):   # enough for a shop that opens one day a week
             day = now + timedelta(days=offset)
-            if day.weekday() not in self.days or (offset == 0 and now.hour >= self.open):
+            if not self._opens_on(day) or (offset == 0 and now.hour >= self.open):
                 continue
+            # From 7 days on, a weekday alone would sound like this week
+            name = day_and_date(day, lang) if offset >= 7 else DAY_NAMES[lang][day.weekday()]
             if lang == "de":
-                when = {0: "heute", 1: "morgen"}.get(offset, f"am {DAY_NAMES['de'][day.weekday()]}")
+                when = {0: "heute", 1: "morgen"}.get(offset, f"am {name}")
                 return f"{when} um {self.open} Uhr"
-            when = {0: "today", 1: "tomorrow"}.get(offset, f"on {DAY_NAMES['en'][day.weekday()]}")
+            when = {0: "today", 1: "tomorrow"}.get(offset, f"on {name}")
             return f"{when} at {self.open}:00"
         return "bald" if lang == "de" else "soon"
 
